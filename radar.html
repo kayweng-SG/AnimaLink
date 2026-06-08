@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animalink - 行為常模對比分析</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- 引入 Chart.js 核心圖表庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-slide-up { animation: slideUp 0.5s ease-out forwards; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div id="root" class="w-full max-w-md"></div>
+
+    <script type="text/babel">
+        const { useEffect, useRef, useState } = React;
+
+        const RadarDashboard = () => {
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+            const [showNorm, setShowNorm] = useState(true);
+
+            // 模擬資料庫撈出來的數據 (1-10分)
+            const labels = ['親人度', '服從性', '活動量', '警惕性', '焦慮度'];
+            const myDogData = [8, 6, 9, 3, 2]; // Mega 的分數
+            const breedNormData = [7, 7, 6, 4, 4]; // 貴賓犬常模分數
+
+            useEffect(() => {
+                if (chartInstance.current) {
+                    chartInstance.current.destroy();
+                }
+
+                const ctx = chartRef.current.getContext('2d');
+                
+                // 動態決定要顯示的資料集
+                const datasets = [
+                    {
+                        label: 'Mega (您的寵物)',
+                        data: myDogData,
+                        backgroundColor: 'rgba(249, 115, 22, 0.4)', // Tailwind Orange-500 半透明
+                        borderColor: 'rgba(249, 115, 22, 1)',
+                        pointBackgroundColor: 'rgba(249, 115, 22, 1)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgba(249, 115, 22, 1)',
+                        borderWidth: 2,
+                    }
+                ];
+
+                if (showNorm) {
+                    datasets.push({
+                        label: '貴賓犬 (全站常模)',
+                        data: breedNormData,
+                        backgroundColor: 'rgba(156, 163, 175, 0.2)', // Tailwind Gray-400 半透明
+                        borderColor: 'rgba(156, 163, 175, 1)',
+                        pointBackgroundColor: 'rgba(156, 163, 175, 1)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgba(156, 163, 175, 1)',
+                        borderWidth: 2,
+                        borderDash: [5, 5] // 虛線設計，區分主副
+                    });
+                }
+
+                chartInstance.current = new Chart(ctx, {
+                    type: 'radar',
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            r: {
+                                min: 0, max: 10,
+                                ticks: { stepSize: 2, display: false }, // 隱藏醜醜的數字刻度
+                                grid: { color: 'rgba(0, 0, 0, 0.05)' },
+                                pointLabels: { font: { size: 12, family: "'Noto Sans TC', sans-serif", weight: 'bold' }, color: '#374151' }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false } // 我們自己刻 UI 比較好看
+                        }
+                    }
+                });
+
+                return () => {
+                    if (chartInstance.current) chartInstance.current.destroy();
+                };
+            }, [showNorm]);
+
+            return (
+                <div className="bg-white rounded-3xl shadow-xl overflow-hidden animate-slide-up">
+                    
+                    {/* Header 區塊 */}
+                    <div className="bg-gray-900 px-6 py-8 text-white relative overflow-hidden">
+                        <div className="absolute -right-10 -top-10 w-40 h-40 bg-orange-500 rounded-full opacity-20 blur-3xl"></div>
+                        <h2 className="text-2xl font-black mb-1 relative z-10">行為光譜分析 📊</h2>
+                        <p className="text-gray-400 text-sm relative z-10">上次測驗：2026-05-20</p>
+                    </div>
+
+                    <div className="p-6 space-y-6">
+                        
+                        {/* 自訂圖例與開關 (Custom Legend & Toggle) */}
+                        <div className="flex justify-between items-center bg-gray-50 p-3 rounded-2xl border border-gray-100">
+                            <div className="flex items-center gap-2">
+                                <span className="w-3 h-3 rounded-full bg-orange-500 shadow-sm"></span>
+                                <span className="text-sm font-bold text-gray-700">Mega</span>
+                            </div>
+                            
+                            <label className="flex items-center gap-2 cursor-pointer">
+                                <span className="w-3 h-3 rounded-full bg-gray-400"></span>
+                                <span className="text-sm font-medium text-gray-600">品種常模</span>
+                                {/* 切換開關 Toggle */}
+                                <div className={`relative w-10 h-6 transition-colors rounded-full ml-2 ${showNorm ? 'bg-gray-800' : 'bg-gray-300'}`}>
+                                    <input type="checkbox" className="sr-only" checked={showNorm} onChange={() => setShowNorm(!showNorm)} />
+                                    <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${showNorm ? 'transform translate-x-4' : ''}`}></div>
+                                </div>
+                            </label>
+                        </div>
+
+                        {/* 雷達圖畫布區塊 */}
+                        <div className="relative w-full h-[280px]">
+                            <canvas ref={chartRef}></canvas>
+                        </div>
+
+                        {/* AI 洞察解讀卡片 (AI Insight) */}
+                        <div className="bg-gradient-to-br from-orange-50 to-amber-50 p-5 rounded-2xl border border-orange-100 shadow-inner mt-4">
+                            <div className="flex items-center gap-2 mb-2">
+                                <span className="text-lg">💡</span>
+                                <h3 className="font-bold text-orange-800 text-sm">Dr. AI 洞察分析</h3>
+                            </div>
+                            <p className="text-sm text-gray-700 leading-relaxed">
+                                Mega 的<span className="font-bold text-orange-600">「活動量」顯著高於貴賓犬平均值 (9 vs 6)</span>。牠是一顆精力充沛的小電池！🔋 建議每天增加 15 分鐘的嗅聞遊戲或進階散步來消耗體力，這也能連帶幫助降低焦慮感喔。
+                            </p>
+                        </div>
+
+                        {/* 歷史追蹤按鈕 */}
+                        <button className="w-full py-3.5 bg-white border-2 border-gray-900 text-gray-900 font-bold rounded-xl shadow-sm hover:bg-gray-50 active:scale-95 transition-all">
+                            查看歷史測驗趨勢 📈
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<RadarDashboard />);
+    </script>
+</body>
+</html>

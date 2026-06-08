@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animalink - 登入與註冊</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }</style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-orange-100 to-amber-50">
+    <div id="root" class="w-full max-w-md"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+
+        // 初始化 Supabase
+        const SUPABASE_URL = 'https://kbxnevonbchjgefvlhkx.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieG5ldm9uYmNoamdlZnZsaGt4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkyNTYwMzcsImV4cCI6MjA5NDgzMjAzN30.DA38OZwjIewAH-kobwMNdxfedYkbYZUgVo_c2UYKjaQ'; 
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const AuthApp = () => {
+            const [isLoginMode, setIsLoginMode] = useState(false); // 切換註冊/登入
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [petName, setPetName] = useState('Mega'); // 預設帶入 Mega 方便測試
+            const [isLoading, setIsLoading] = useState(false);
+            const [message, setMessage] = useState(null);
+
+            const handleAuth = async (e) => {
+                e.preventDefault();
+                setIsLoading(true);
+                setMessage(null);
+
+                try {
+                    if (isLoginMode) {
+                        // 【登入流程】
+                        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+                        if (error) throw error;
+                        setMessage({ type: 'success', text: '🎉 登入成功！歡迎回來。' });
+                    } else {
+                        // 【註冊與綁定流程】
+                        // 1. 建立 Supabase 帳號
+                        const { data: authData, error: authError } = await supabase.auth.signUp({ email, password });
+                        if (authError) throw authError;
+
+                        const userId = authData.user.id;
+
+                        // 2. 將用戶寫入我們的 user_profile 表
+                        const { error: profileError } = await supabase.from('user_profile').insert([
+                            { id: userId, email: email, auth_provider: 'EMAIL' }
+                        ]);
+                        if (profileError) throw profileError;
+
+                        // 3. 建立寵物檔案並綁定 user_id
+                        const { error: petError } = await supabase.from('pet_profile').insert([
+                            { user_id: userId, name: petName }
+                        ]);
+                        if (petError) throw petError;
+
+                        setMessage({ type: 'success', text: `🎉 註冊成功！已為您與 ${petName} 建立專屬檔案。` });
+                    }
+                } catch (error) {
+                    console.error("Auth Error:", error);
+                    setMessage({ type: 'error', text: `發生錯誤：${error.message}` });
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-3xl shadow-2xl p-8 w-full">
+                    <div className="text-center mb-8">
+                        <div className="w-16 h-16 bg-gradient-to-tr from-orange-500 to-amber-500 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg transform rotate-3">
+                            <span className="text-3xl">🐾</span>
+                        </div>
+                        <h2 className="text-2xl font-black text-gray-800">AnimaLink</h2>
+                        <p className="text-sm text-gray-500 mt-1">
+                            {isLoginMode ? '登入以查看寵物行為洞察' : '開始建立您與寵物的專屬行為常模'}
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleAuth} className="space-y-4">
+                        <div>
+                            <label className="block text-sm font-bold text-gray-700 mb-1">電子郵件</label>
+                            <input 
+                                type="email" required
+                                value={email} onChange={(e) => setEmail(e.target.value)}
+                                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all"
+                                placeholder="name@example.com"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-bold text-gray-700 mb-1">密碼</label>
+                            <input 
+                                type="password" required minLength="6"
+                                value={password} onChange={(e) => setPassword(e.target.value)}
+                                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all"
+                                placeholder="至少 6 個字元"
+                            />
+                        </div>
+
+                        {/* 註冊模式下，才顯示建立寵物欄位 */}
+                        {!isLoginMode && (
+                            <div className="animate-[fadeIn_0.3s_ease-out]">
+                                <label className="block text-sm font-bold text-gray-700 mb-1">寵物名字</label>
+                                <input 
+                                    type="text" required
+                                    value={petName} onChange={(e) => setPetName(e.target.value)}
+                                    className="w-full px-4 py-3 bg-orange-50 rounded-xl border border-orange-100 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition-all text-orange-800 font-medium"
+                                />
+                            </div>
+                        )}
+
+                        {message && (
+                            <div className={`p-3 rounded-lg text-sm font-medium ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                                {message.text}
+                            </div>
+                        )}
+
+                        <button 
+                            type="submit" disabled={isLoading}
+                            className="w-full py-4 mt-4 bg-gray-900 text-white font-bold rounded-xl shadow-lg hover:bg-gray-800 transition-all active:scale-95 disabled:opacity-50"
+                        >
+                            {isLoading ? '處理中...' : (isLoginMode ? '登入' : '註冊並建立檔案')}
+                        </button>
+                    </form>
+
+                    <div className="mt-6 text-center">
+                        <button 
+                            type="button" 
+                            onClick={() => { setIsLoginMode(!isLoginMode); setMessage(null); }}
+                            className="text-sm font-bold text-orange-600 hover:text-orange-500 transition-colors"
+                        >
+                            {isLoginMode ? '還沒有帳號？點此註冊' : '已經有帳號了？點此登入'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<AuthApp />);
+    </script>
+</body>
+</html>

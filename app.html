@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animalink - 完整核心版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }</style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-orange-100 to-amber-50">
+    <div id="root" class="w-full max-w-md"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // 初始化 Supabase
+        const SUPABASE_URL = 'https://kbxnevonbchjgefvlhkx.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieG5ldm9uYmNoamdlZnZsaGt4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkyNTYwMzcsImV4cCI6MjA5NDgzMjAzN30.DA38OZwjIewAH-kobwMNdxfedYkbYZUgVo_c2UYKjaQ'; 
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // ==========================================
+        // 模組 1：註冊與登入介面
+        // ==========================================
+        const AuthScreen = () => {
+            const [isLoginMode, setIsLoginMode] = useState(true); 
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [petName, setPetName] = useState('Mega'); 
+            const [isLoading, setIsLoading] = useState(false);
+
+            const handleAuth = async (e) => {
+                e.preventDefault();
+                setIsLoading(true);
+                try {
+                    if (isLoginMode) {
+                        const { error } = await supabase.auth.signInWithPassword({ email, password });
+                        if (error) throw error;
+                    } else {
+                        const { data: authData, error: authError } = await supabase.auth.signUp({ email, password });
+                        if (authError) throw authError;
+                        const userId = authData.user.id;
+                        
+                        await supabase.from('user_profile').insert([{ id: userId, email: email, auth_provider: 'EMAIL' }]);
+                        await supabase.from('pet_profile').insert([{ user_id: userId, name: petName }]);
+                    }
+                } catch (error) {
+                    alert(`發生錯誤：${error.message}`);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-3xl shadow-2xl p-8 w-full animate-[fadeIn_0.5s_ease-out]">
+                    <div className="text-center mb-8">
+                        <div className="w-16 h-16 bg-gradient-to-tr from-orange-500 to-amber-500 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg transform rotate-3">
+                            <span className="text-3xl">🐾</span>
+                        </div>
+                        <h2 className="text-2xl font-black text-gray-800">AnimaLink</h2>
+                    </div>
+
+                    <form onSubmit={handleAuth} className="space-y-4">
+                        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="電子郵件" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 outline-none" />
+                        <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="密碼 (至少 6 碼)" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 outline-none" />
+                        
+                        {!isLoginMode && (
+                            <input type="text" required value={petName} onChange={(e) => setPetName(e.target.value)} placeholder="寵物名字" className="w-full px-4 py-3 bg-orange-50 rounded-xl border border-orange-100 focus:ring-2 focus:ring-orange-500 outline-none text-orange-800 font-medium" />
+                        )}
+
+                        <button type="submit" disabled={isLoading} className="w-full py-4 bg-gray-900 text-white font-bold rounded-xl shadow-lg hover:bg-gray-800 disabled:opacity-50 transition-all active:scale-95">
+                            {isLoading ? '處理中...' : (isLoginMode ? '登入' : '註冊並綁定寵物')}
+                        </button>
+                    </form>
+                    
+                    <button onClick={() => setIsLoginMode(!isLoginMode)} className="w-full mt-6 text-sm font-bold text-orange-600">
+                        {isLoginMode ? '新朋友？點此註冊' : '已有帳號？點此登入'}
+                    </button>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 模組 2：便便打卡器 (還原最精美的原始版本)
+        // ==========================================
+        const TrackerScreen = ({ pet, onLogout }) => {
+            const [shape, setShape] = useState(null);
+            const [color, setColor] = useState(null);
+            const [amount, setAmount] = useState(null);
+            const [mood, setMood] = useState(null);
+            const [isSubmitting, setIsSubmitting] = useState(false);
+
+            // 完整還原原本精緻的設定
+            const shapes = [
+                { id: 1, icon: '🪨', name: '顆粒' },
+                { id: 2, icon: '🌭', name: '裂紋條' },
+                { id: 3, icon: '🍌', name: '香蕉狀' },
+                { id: 4, icon: '🍮', name: '泥狀' },
+                { id: 5, icon: '💧', name: '水狀' },
+            ];
+            const colors = [
+                { id: 'brown', class: 'bg-[#654321]', label: '棕色' },
+                { id: 'yellow', class: 'bg-[#D4AF37]', label: '黃色' },
+                { id: 'black', class: 'bg-[#1A1A1A]', label: '黑色' },
+                { id: 'red', class: 'bg-[#8B0000]', label: '帶血' },
+            ];
+            const amounts = [{ id: 'S', label: '少量', val: 1 }, { id: 'M', label: '適中', val: 2 }, { id: 'L', label: '大量', val: 3 }];
+            const moods = [{ id: 'easy', icon: '😊', label: '輕鬆' }, { id: 'straining', icon: '😣', label: '費力' }];
+
+            const handleSave = async () => {
+                setIsSubmitting(true);
+                const amountValue = amounts.find(a => a.id === amount).val;
+                
+                const recordData = {
+                    pet_id: pet.id, // 綁定 Mega 的 ID
+                    category: 'PHYSIO',
+                    sub_category: 'POOP',
+                    value_rating: shape,
+                    value_numeric: amountValue,
+                    visual_tag: color,
+                    emotion_tag: mood
+                };
+
+                const { error } = await supabase.from('daily_behavior_record').insert([recordData]);
+                
+                setIsSubmitting(false);
+                if (error) {
+                    alert("打卡失敗：" + error.message);
+                } else {
+                    alert(`🎉 打卡成功！已儲存至 ${pet.name} 的專屬紀錄檔。`);
+                    setShape(null); setColor(null); setAmount(null); setMood(null);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-3xl shadow-xl overflow-hidden w-full">
+                    {/* Header */}
+                    <div className="bg-gray-900 px-5 py-4 flex justify-between items-center text-white">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-orange-500 rounded-full flex items-center justify-center text-xl shadow-inner">🐶</div>
+                            <div>
+                                <h1 className="font-bold text-sm">{pet.name} 的日誌</h1>
+                                <p className="text-[10px] text-green-400 font-bold">● 已連線同步</p>
+                            </div>
+                        </div>
+                        <button onClick={onLogout} className="text-xs font-bold text-gray-400 hover:text-white bg-gray-800 px-3 py-1.5 rounded-full transition-colors">登出</button>
+                    </div>
+
+                    {/* 完整打卡 UI */}
+                    <div className="p-5 space-y-6">
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">1. 形狀是哪一種？</label>
+                            <div className="grid grid-cols-5 gap-1.5">
+                                {shapes.map(s => (
+                                    <button key={s.id} onClick={() => setShape(s.id)} className={`flex flex-col items-center justify-center py-3 rounded-xl border-2 transition-all ${shape === s.id ? 'border-orange-500 bg-orange-50 scale-105 shadow-sm' : 'border-gray-100 bg-gray-50'}`}>
+                                        <span className="text-2xl mb-1">{s.icon}</span>
+                                        <span className="text-[10px] font-bold text-gray-700">{s.name}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">2. 顏色看起來像？</label>
+                            <div className="flex gap-4 justify-between px-2">
+                                {colors.map(c => (
+                                    <button key={c.id} onClick={() => setColor(c.id)} className={`w-10 h-10 rounded-full shadow-inner transition-all ${c.class} ${color === c.id ? 'ring-4 ring-offset-2 ring-orange-400 scale-110' : 'ring-1 ring-black/10'}`}></button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700">3. 份量多少？</label>
+                                <div className="flex gap-1.5">
+                                    {amounts.map(a => (
+                                        <button key={a.id} onClick={() => setAmount(a.id)} className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition-all ${amount === a.id ? 'bg-orange-500 text-white shadow' : 'bg-gray-100 text-gray-600'}`}>{a.label}</button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700">4. 狗狗狀態？</label>
+                                <div className="flex gap-1.5">
+                                    {moods.map(m => (
+                                        <button key={m.id} onClick={() => setMood(m.id)} className={`flex-1 py-1.5 flex items-center justify-center gap-1 rounded-lg text-sm font-medium transition-all border-2 ${mood === m.id ? 'border-orange-500 bg-orange-50' : 'border-gray-100 bg-gray-50'}`}>
+                                            <span>{m.icon}</span> <span className="text-xs">{m.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <button 
+                            onClick={handleSave}
+                            disabled={!shape || !color || !amount || !mood || isSubmitting}
+                            className="w-full py-3.5 mt-2 rounded-xl text-white font-bold text-lg shadow-lg transition-all disabled:opacity-50 bg-gradient-to-r from-orange-500 to-amber-500 active:scale-95"
+                        >
+                            {isSubmitting ? '同步中...' : '送出打卡'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 主程式：控制狀態與畫面切換
+        // ==========================================
+        const MainApp = () => {
+            const [session, setSession] = useState(null);
+            const [pet, setPet] = useState(null);
+            const [isInit, setIsInit] = useState(true);
+
+            useEffect(() => {
+                supabase.auth.getSession().then(({ data: { session } }) => {
+                    setSession(session);
+                    if (session) fetchPetProfile(session.user.id);
+                    else setIsInit(false);
+                });
+
+                const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+                    setSession(session);
+                    if (session) fetchPetProfile(session.user.id);
+                    else setPet(null);
+                });
+
+                return () => subscription.unsubscribe();
+            }, []);
+
+            const fetchPetProfile = async (userId) => {
+                const { data, error } = await supabase
+                    .from('pet_profile')
+                    .select('*')
+                    .eq('user_id', userId)
+                    .single(); 
+                
+                if (data) setPet(data);
+                setIsInit(false);
+            };
+
+            const handleLogout = async () => {
+                await supabase.auth.signOut();
+            };
+
+            if (isInit) return <div className="text-gray-500 font-bold animate-pulse">連線至 AnimaLink 核心系統...</div>;
+
+            if (!session) {
+                return <AuthScreen />;
+            } else if (!pet) {
+                return <div className="text-gray-500 font-bold animate-pulse">正在載入檔案...</div>;
+            } else {
+                return <TrackerScreen pet={pet} onLogout={handleLogout} />;
+            }
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MainApp />);
+    </script>
+</body>
+</html>

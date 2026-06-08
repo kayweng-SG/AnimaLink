@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animalink - 便便打卡器 (雲端版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 Supabase 官方 SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }</style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div id="root" class="w-full max-w-md"></div>
+    
+    <script type="text/babel">
+        const { useState } = React;
+
+        // 初始化 Supabase 客戶端 (已替換為你的專屬連線資訊)
+        const SUPABASE_URL = 'https://kbxnevonbchjgefvlhkx.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtieG5ldm9uYmNoamdlZnZsaGt4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkyNTYwMzcsImV4cCI6MjA5NDgzMjAzN30.DA38OZwjIewAH-kobwMNdxfedYkbYZUgVo_c2UYKjaQ'; 
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const PoopTracker = () => {
+            const [shape, setShape] = useState(null);
+            const [color, setColor] = useState(null);
+            const [amount, setAmount] = useState(null);
+            const [mood, setMood] = useState(null);
+            const [isSubmitting, setIsSubmitting] = useState(false);
+
+            const shapes = [
+                { id: 1, icon: '🪨', name: '顆粒' },
+                { id: 2, icon: '🌭', name: '裂紋條' },
+                { id: 3, icon: '🍌', name: '香蕉狀' },
+                { id: 4, icon: '🍮', name: '泥狀' },
+                { id: 5, icon: '💧', name: '水狀' },
+            ];
+            const colors = [
+                { id: 'brown', class: 'bg-[#654321]', label: '棕色' },
+                { id: 'yellow', class: 'bg-[#D4AF37]', label: '黃色' },
+                { id: 'black', class: 'bg-[#1A1A1A]', label: '黑色' },
+                { id: 'red', class: 'bg-[#8B0000]', label: '帶血' },
+            ];
+            const amounts = [{ id: 'S', label: '少量', val: 1 }, { id: 'M', label: '適中', val: 2 }, { id: 'L', label: '大量', val: 3 }];
+            const moods = [{ id: 'easy', icon: '😊', label: '輕鬆' }, { id: 'straining', icon: '😣', label: '費力' }];
+
+            const handleSave = async () => {
+                setIsSubmitting(true);
+                
+                const amountValue = amounts.find(a => a.id === amount).val;
+
+                const recordData = {
+                    category: 'PHYSIO',
+                    sub_category: 'POOP',
+                    value_rating: shape,
+                    value_numeric: amountValue,
+                    visual_tag: color,
+                    emotion_tag: mood
+                };
+
+                // 呼叫 Supabase API 寫入資料
+                const { data, error } = await supabase
+                    .from('daily_behavior_record')
+                    .insert([recordData]);
+
+                setIsSubmitting(false);
+
+                if (error) {
+                    console.error("寫入錯誤：", error);
+                    alert("打卡失敗，發生了一點錯誤：" + error.message);
+                } else {
+                    alert("🎉 打卡成功！Mega 的便便紀錄已同步至雲端！");
+                    setShape(null); setColor(null); setAmount(null); setMood(null);
+                }
+            };
+
+            return (
+                <div className="bg-white rounded-3xl shadow-xl p-5 w-full space-y-6">
+                    <div className="text-center">
+                        <h2 className="text-xl font-bold text-gray-800">💩 便便打卡</h2>
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-sm font-bold text-gray-700">1. 形狀是哪一種？</label>
+                        <div className="grid grid-cols-5 gap-1.5">
+                            {shapes.map(s => (
+                                <button key={s.id} onClick={() => setShape(s.id)} className={`flex flex-col items-center justify-center py-3 rounded-xl border-2 transition-all ${shape === s.id ? 'border-orange-500 bg-orange-50 scale-105 shadow-sm' : 'border-gray-100 bg-gray-50'}`}>
+                                    <span className="text-2xl mb-1">{s.icon}</span>
+                                    <span className="text-[10px] font-bold text-gray-700">{s.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-sm font-bold text-gray-700">2. 顏色看起來像？</label>
+                        <div className="flex gap-4 justify-between px-2">
+                            {colors.map(c => (
+                                <button key={c.id} onClick={() => setColor(c.id)} className={`w-10 h-10 rounded-full shadow-inner transition-all ${c.class} ${color === c.id ? 'ring-4 ring-offset-2 ring-orange-400 scale-110' : 'ring-1 ring-black/10'}`}></button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">3. 份量多少？</label>
+                            <div className="flex gap-1.5">
+                                {amounts.map(a => (
+                                    <button key={a.id} onClick={() => setAmount(a.id)} className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition-all ${amount === a.id ? 'bg-orange-500 text-white shadow' : 'bg-gray-100 text-gray-600'}`}>{a.label}</button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">4. 狗狗狀態？</label>
+                            <div className="flex gap-1.5">
+                                {moods.map(m => (
+                                    <button key={m.id} onClick={() => setMood(m.id)} className={`flex-1 py-1.5 flex items-center justify-center gap-1 rounded-lg text-sm font-medium transition-all border-2 ${mood === m.id ? 'border-orange-500 bg-orange-50' : 'border-gray-100 bg-gray-50'}`}>
+                                        <span>{m.icon}</span> <span className="text-xs">{m.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <button 
+                        onClick={handleSave}
+                        disabled={!shape || !color || !amount || !mood || isSubmitting}
+                        className="w-full py-3.5 mt-2 rounded-xl text-white font-bold text-lg shadow-lg transition-all disabled:opacity-50 bg-gradient-to-r from-orange-500 to-amber-500"
+                    >
+                        {isSubmitting ? '寫入雲端中...' : '完成打卡'}
+                    </button>
+                </div>
+            );
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PoopTracker />);
+    </script>
+</body>
+</html>
