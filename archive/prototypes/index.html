@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animalink - 完整 MVP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f3f4f6; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .typing-dot { animation: typing 1.4s infinite ease-in-out both; }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen bg-gray-900 md:p-4">
+    <div id="root" class="w-full h-screen md:h-[850px] max-w-md bg-white md:rounded-[2.5rem] md:shadow-2xl overflow-hidden relative flex flex-col"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // 1. 初始化 Supabase
+        const SUPABASE_URL = 'https://your-project-ref.supabase.co';
+        const SUPABASE_ANON_KEY = 'YOUR_ANON_KEY_HERE'; 
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // ==========================================
+        // 模組 A：登入畫面
+        // ==========================================
+        const AuthScreen = () => {
+            const [isLoginMode, setIsLoginMode] = useState(true); 
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [petName, setPetName] = useState('Mega'); 
+            const [isLoading, setIsLoading] = useState(false);
+
+            const handleAuth = async (e) => {
+                e.preventDefault();
+                setIsLoading(true);
+                try {
+                    if (isLoginMode) {
+                        const { error } = await supabase.auth.signInWithPassword({ email, password });
+                        if (error) throw error;
+                    } else {
+                        const { data: authData, error: authError } = await supabase.auth.signUp({ email, password });
+                        if (authError) throw authError;
+                        const userId = authData.user.id;
+                        await supabase.from('user_profile').insert([{ id: userId, email: email, auth_provider: 'EMAIL' }]);
+                        await supabase.from('pet_profile').insert([{ user_id: userId, name: petName }]);
+                    }
+                } catch (error) {
+                    alert(`發生錯誤：${error.message}`);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            return (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-br from-orange-100 to-amber-50">
+                    <div className="bg-white rounded-3xl shadow-2xl p-8 w-full animate-fade-in">
+                        <div className="text-center mb-8">
+                            <div className="w-16 h-16 bg-gradient-to-tr from-orange-500 to-amber-500 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg transform rotate-3">
+                                <span className="text-3xl">🐾</span>
+                            </div>
+                            <h2 className="text-2xl font-black text-gray-800">AnimaLink</h2>
+                        </div>
+                        <form onSubmit={handleAuth} className="space-y-4">
+                            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="電子郵件" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 outline-none" />
+                            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="密碼 (至少 6 碼)" className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-orange-500 outline-none" />
+                            {!isLoginMode && (
+                                <input type="text" required value={petName} onChange={(e) => setPetName(e.target.value)} placeholder="寵物名字" className="w-full px-4 py-3 bg-orange-50 rounded-xl border border-orange-100 focus:ring-2 focus:ring-orange-500 outline-none text-orange-800 font-medium" />
+                            )}
+                            <button type="submit" disabled={isLoading} className="w-full py-4 bg-gray-900 text-white font-bold rounded-xl shadow-lg hover:bg-gray-800 disabled:opacity-50 transition-all active:scale-95">
+                                {isLoading ? '處理中...' : (isLoginMode ? '登入' : '註冊並綁定')}
+                            </button>
+                        </form>
+                        <button onClick={() => setIsLoginMode(!isLoginMode)} className="w-full mt-6 text-sm font-bold text-orange-600">
+                            {isLoginMode ? '新朋友？點此註冊' : '已有帳號？點此登入'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 模組 B：打卡日誌 (Tracker)
+        // ==========================================
+        const TrackerScreen = ({ pet }) => {
+            const [shape, setShape] = useState(null);
+            const [color, setColor] = useState(null);
+            const [amount, setAmount] = useState(null);
+            const [mood, setMood] = useState(null);
+            const [isSubmitting, setIsSubmitting] = useState(false);
+
+            const shapes = [{ id: 1, icon: '🪨', name: '顆粒' }, { id: 2, icon: '🌭', name: '裂紋條' }, { id: 3, icon: '🍌', name: '香蕉狀' }, { id: 4, icon: '🍮', name: '泥狀' }, { id: 5, icon: '💧', name: '水狀' }];
+            const colors = [{ id: 'brown', class: 'bg-[#654321]', label: '棕色' }, { id: 'yellow', class: 'bg-[#D4AF37]', label: '黃色' }, { id: 'black', class: 'bg-[#1A1A1A]', label: '黑色' }, { id: 'red', class: 'bg-[#8B0000]', label: '帶血' }];
+            const amounts = [{ id: 'S', label: '少量', val: 1 }, { id: 'M', label: '適中', val: 2 }, { id: 'L', label: '大量', val: 3 }];
+            const moods = [{ id: 'easy', icon: '😊', label: '輕鬆' }, { id: 'straining', icon: '😣', label: '費力' }];
+
+            const handleSave = async () => {
+                setIsSubmitting(true);
+                const amountValue = amounts.find(a => a.id === amount).val;
+                const recordData = { pet_id: pet.id, category: 'PHYSIO', sub_category: 'POOP', value_rating: shape, value_numeric: amountValue, visual_tag: color, emotion_tag: mood };
+                
+                const { error } = await supabase.from('daily_behavior_record').insert([recordData]);
+                setIsSubmitting(false);
+                
+                if (error) alert("打卡失敗：" + error.message);
+                else {
+                    alert(`🎉 已儲存至 ${pet.name} 的專屬紀錄檔。`);
+                    setShape(null); setColor(null); setAmount(null); setMood(null);
+                }
+            };
+
+            return (
+                <div className="flex-1 overflow-y-auto bg-gray-50 p-4 pb-24 no-scrollbar">
+                    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-5 space-y-6">
+                        <div className="text-center pb-2 border-b border-gray-100">
+                            <h2 className="text-lg font-bold text-gray-800">💩 快速便便打卡</h2>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">1. 形狀是哪一種？</label>
+                            <div className="grid grid-cols-5 gap-1.5">
+                                {shapes.map(s => (
+                                    <button key={s.id} onClick={() => setShape(s.id)} className={`flex flex-col items-center justify-center py-3 rounded-xl border-2 transition-all ${shape === s.id ? 'border-orange-500 bg-orange-50 scale-105 shadow-sm' : 'border-gray-100 bg-gray-50'}`}>
+                                        <span className="text-2xl mb-1">{s.icon}</span><span className="text-[10px] font-bold text-gray-700">{s.name}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-bold text-gray-700">2. 顏色看起來像？</label>
+                            <div className="flex gap-4 justify-between px-2">
+                                {colors.map(c => <button key={c.id} onClick={() => setColor(c.id)} className={`w-10 h-10 rounded-full shadow-inner transition-all ${c.class} ${color === c.id ? 'ring-4 ring-offset-2 ring-orange-400 scale-110' : 'ring-1 ring-black/10'}`}></button>)}
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700">3. 份量多少？</label>
+                                <div className="flex gap-1.5">
+                                    {amounts.map(a => <button key={a.id} onClick={() => setAmount(a.id)} className={`flex-1 py-1.5 rounded-lg text-sm font-medium transition-all ${amount === a.id ? 'bg-orange-500 text-white shadow' : 'bg-gray-100 text-gray-600'}`}>{a.label}</button>)}
+                                </div>
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700">4. 狗狗狀態？</label>
+                                <div className="flex gap-1.5">
+                                    {moods.map(m => <button key={m.id} onClick={() => setMood(m.id)} className={`flex-1 py-1.5 flex items-center justify-center gap-1 rounded-lg text-sm font-medium transition-all border-2 ${mood === m.id ? 'border-orange-500 bg-orange-50' : 'border-gray-100 bg-gray-50'}`}><span>{m.icon}</span> <span className="text-xs">{m.label}</span></button>)}
+                                </div>
+                            </div>
+                        </div>
+                        <button onClick={handleSave} disabled={!shape || !color || !amount || !mood || isSubmitting} className="w-full py-3.5 mt-2 rounded-xl text-white font-bold text-lg shadow-lg transition-all disabled:opacity-50 bg-gradient-to-r from-orange-500 to-amber-500 active:scale-95">
+                            {isSubmitting ? '同步中...' : '送出打卡'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 模組 C：AI 測驗 (Assessment)
+        // ==========================================
+        const AssessmentScreen = ({ setTab }) => {
+            const [messages, setMessages] = useState([]);
+            const [currentStep, setCurrentStep] = useState(0);
+            const [isTyping, setIsTyping] = useState(true);
+            const chatEndRef = useRef(null);
+
+            const questions = [
+                { id: 'intro', text: "哈囉！我是 Animalink 顧問 👨‍⚕️。準備好進行快速的行為訪談了嗎？", options: [{ label: '準備好了，開始吧！' }] },
+                { id: 'q1', text: "當家裡門鈴突然響起時，牠是像看破紅塵的禪師，還是覺得外星人攻打地球？🛸", options: [{ label: '🧘 禪師般平靜' }, { label: '👀 稍微抬頭警戒' }, { label: '🗣️ 跑去門口吠叫' }, { label: '🚨 崩潰狂吠失控' }] },
+                { id: 'q2', text: "很有畫面感！✍️ 如果讓牠自己決定，牠會是沙發馬鈴薯，還是金頂電池的永動機？🔋", options: [{ label: '🥔 沙發馬鈴薯' }, { label: '🚶 散步完就想回家' }, { label: '⚡ 永動機，永遠不累' }] }
+            ];
+
+            useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, isTyping]);
+
+            useEffect(() => {
+                if (currentStep < questions.length) {
+                    setIsTyping(true);
+                    const timer = setTimeout(() => {
+                        setIsTyping(false);
+                        setMessages(prev => [...prev, { sender: 'ai', text: questions[currentStep].text, options: questions[currentStep].options }]);
+                    }, 1000);
+                    return () => clearTimeout(timer);
+                } else if (currentStep === questions.length) {
+                    setIsTyping(true);
+                    setTimeout(() => {
+                        setIsTyping(false);
+                        setMessages(prev => [...prev, { sender: 'ai', text: "評估完成 🎉！我已更新專屬雷達圖。", isEnd: true }]);
+                    }, 1200);
+                }
+            }, [currentStep]);
+
+            const handleOptionClick = (option) => {
+                setMessages(prev => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1].options = null; 
+                    return [...newMessages, { sender: 'user', text: option.label }];
+                });
+                setCurrentStep(prev => prev + 1);
+            };
+
+            return (
+                <div className="flex-1 flex flex-col bg-[#FAFAFA] pb-20">
+                    <div className="bg-white p-3 shadow-sm z-10 flex items-center gap-3 border-b border-gray-100">
+                        <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-sm shadow-sm">👨‍⚕️</div>
+                        <div>
+                            <h1 className="font-bold text-gray-800 text-sm">Dr. AI 顧問</h1>
+                            <p className="text-[10px] text-green-500 font-bold">● 線上</p>
+                        </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-6 no-scrollbar">
+                        {messages.map((msg, index) => (
+                            <div key={index} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} animate-fade-in`}>
+                                <div className={`max-w-[85%] p-3 text-[14px] leading-relaxed shadow-sm ${msg.sender === 'user' ? 'bg-gradient-to-br from-orange-500 to-amber-500 text-white rounded-2xl rounded-tr-sm' : 'bg-white text-gray-700 rounded-2xl rounded-tl-sm border border-gray-100'}`}>{msg.text}</div>
+                                {msg.options && (
+                                    <div className="flex flex-wrap gap-2 mt-2 w-full pl-1">
+                                        {msg.options.map((opt, i) => (
+                                            <button key={i} onClick={() => handleOptionClick(opt)} className="px-3 py-1.5 bg-white border border-orange-200 text-orange-600 font-medium text-xs rounded-full shadow-sm hover:bg-orange-50 active:scale-95">{opt.label}</button>
+                                        ))}
+                                    </div>
+                                )}
+                                {msg.isEnd && (
+                                    <button onClick={() => setTab('dashboard')} className="mt-4 w-full py-3 bg-gray-900 text-white font-bold text-sm rounded-xl shadow-lg active:scale-95">前往查看洞察報告 📊</button>
+                                )}
+                            </div>
+                        ))}
+                        {isTyping && (
+                            <div className="flex items-start"><div className="bg-white px-3 py-2.5 rounded-2xl rounded-tl-sm shadow-sm border border-gray-100 flex gap-1.5 items-center"><div className="w-1.5 h-1.5 bg-gray-300 rounded-full typing-dot"></div><div className="w-1.5 h-1.5 bg-gray-300 rounded-full typing-dot"></div><div className="w-1.5 h-1.5 bg-gray-300 rounded-full typing-dot"></div></div></div>
+                        )}
+                        <div ref={chatEndRef}></div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 模組 D：洞察雷達圖 (Dashboard)
+        // ==========================================
+        const DashboardScreen = ({ pet }) => {
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+            const [showNorm, setShowNorm] = useState(true);
+
+            useEffect(() => {
+                if (chartInstance.current) chartInstance.current.destroy();
+                const ctx = chartRef.current.getContext('2d');
+                const datasets = [{
+                    label: pet.name, data: [8, 6, 9, 3, 2], backgroundColor: 'rgba(249, 115, 22, 0.4)', borderColor: 'rgba(249, 115, 22, 1)', borderWidth: 2, pointBackgroundColor: 'rgba(249, 115, 22, 1)', pointBorderColor: '#fff'
+                }];
+                if (showNorm) {
+                    datasets.push({ label: '品種標準', data: [7, 7, 6, 4, 4], backgroundColor: 'rgba(156, 163, 175, 0.2)', borderColor: 'rgba(156, 163, 175, 1)', borderWidth: 2, borderDash: [5, 5], pointBackgroundColor: 'rgba(156, 163, 175, 1)', pointBorderColor: '#fff' });
+                }
+                chartInstance.current = new Chart(ctx, {
+                    type: 'radar',
+                    data: { labels: ['親人度', '服從性', '活動量', '警惕性', '焦慮度'], datasets },
+                    options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 10, ticks: { display: false }, pointLabels: { font: { size: 11, family: "'Noto Sans TC', sans-serif", weight: 'bold' } } } }, plugins: { legend: { display: false } } }
+                });
+                return () => { if (chartInstance.current) chartInstance.current.destroy(); };
+            }, [showNorm]);
+
+            return (
+                <div className="flex-1 overflow-y-auto bg-gray-50 pb-24 no-scrollbar">
+                    <div className="bg-gray-900 px-6 py-6 text-white relative overflow-hidden">
+                        <div className="absolute -right-10 -top-10 w-40 h-40 bg-orange-500 rounded-full opacity-20 blur-3xl"></div>
+                        <h2 className="text-xl font-black relative z-10">行為光譜分析 📊</h2>
+                        <p className="text-gray-400 text-xs relative z-10">最新更新：剛才</p>
+                    </div>
+                    <div className="p-4 space-y-4">
+                        <div className="flex justify-between items-center bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
+                            <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-orange-500"></span><span className="text-sm font-bold text-gray-700">{pet.name}</span></div>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                                <span className="w-3 h-3 rounded-full bg-gray-400"></span><span className="text-sm font-medium text-gray-600">品種標準</span>
+                                <div className={`relative w-10 h-6 transition-colors rounded-full ml-1 ${showNorm ? 'bg-gray-800' : 'bg-gray-300'}`}>
+                                    <input type="checkbox" className="sr-only" checked={showNorm} onChange={() => setShowNorm(!showNorm)} />
+                                    <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${showNorm ? 'transform translate-x-4' : ''}`}></div>
+                                </div>
+                            </label>
+                        </div>
+                        <div className="relative w-full h-[250px] bg-white rounded-3xl p-4 shadow-sm border border-gray-100"><canvas ref={chartRef}></canvas></div>
+                        <div className="bg-gradient-to-br from-orange-50 to-amber-50 p-4 rounded-2xl border border-orange-100 shadow-sm mt-2">
+                            <div className="flex items-center gap-2 mb-2"><span className="text-base">💡</span><h3 className="font-bold text-orange-800 text-sm">Dr. AI 洞察</h3></div>
+                            <p className="text-xs text-gray-700 leading-relaxed">{pet.name} 的<span className="font-bold text-orange-600">活動量顯著高於平均 (9 vs 6)</span>。建議增加 15 分鐘嗅聞遊戲來消耗體力，幫助穩定情緒。</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // 主程式容器 (Header + Tab 切換邏輯)
+        // ==========================================
+        const MainApp = () => {
+            const [session, setSession] = useState(null);
+            const [pet, setPet] = useState(null);
+            const [activeTab, setActiveTab] = useState('tracker'); // tracker | assessment | dashboard
+
+            useEffect(() => {
+                supabase.auth.getSession().then(({ data: { session } }) => { setSession(session); if (session) fetchPet(session.user.id); });
+                const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => { setSession(session); if (session) fetchPet(session.user.id); else setPet(null); });
+                return () => subscription.unsubscribe();
+            }, []);
+
+            const fetchPet = async (userId) => {
+                const { data } = await supabase.from('pet_profile').select('*').eq('user_id', userId).single();
+                if (data) setPet(data);
+            };
+
+            const handleLogout = async () => await supabase.auth.signOut();
+
+            if (!session) return <AuthScreen />;
+            if (!pet) return <div className="flex-1 flex items-center justify-center text-gray-500 font-bold animate-pulse">載入檔案中...</div>;
+
+            return (
+                <div className="flex-1 flex flex-col h-full w-full relative">
+                    {/* Top App Bar */}
+                    <div className="bg-white/80 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-gray-100 z-20 absolute top-0 w-full">
+                        <div className="flex items-center gap-2">
+                            <span className="text-xl">🐾</span><span className="font-black text-gray-800 tracking-tight">AnimaLink</span>
+                        </div>
+                        <button onClick={handleLogout} className="text-[10px] font-bold text-gray-500 hover:text-gray-900 bg-gray-100 px-3 py-1.5 rounded-full">登出</button>
+                    </div>
+
+                    {/* 主要內容顯示區塊 (預留 Top Bar 空間) */}
+                    <div className="flex-1 pt-12 overflow-hidden flex flex-col">
+                        {activeTab === 'tracker' && <TrackerScreen pet={pet} />}
+                        {activeTab === 'assessment' && <AssessmentScreen setTab={setActiveTab} />}
+                        {activeTab === 'dashboard' && <DashboardScreen pet={pet} />}
+                    </div>
+
+                    {/* Bottom Navigation Bar */}
+                    <div className="absolute bottom-0 w-full bg-white border-t border-gray-100 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-20 rounded-b-[2.5rem]">
+                        <div className="flex justify-around items-center px-2 py-3">
+                            <button onClick={() => setActiveTab('tracker')} className={`flex flex-col items-center gap-1 w-16 transition-all ${activeTab === 'tracker' ? 'text-orange-500 scale-110' : 'text-gray-400 hover:text-gray-600'}`}>
+                                <span className="text-xl">📝</span><span className="text-[10px] font-bold">日誌</span>
+                            </button>
+                            <button onClick={() => setActiveTab('assessment')} className={`flex flex-col items-center gap-1 w-16 transition-all ${activeTab === 'assessment' ? 'text-orange-500 scale-110' : 'text-gray-400 hover:text-gray-600'}`}>
+                                <span className="text-xl">🤖</span><span className="text-[10px] font-bold">測驗</span>
+                            </button>
+                            <button onClick={() => setActiveTab('dashboard')} className={`flex flex-col items-center gap-1 w-16 transition-all ${activeTab === 'dashboard' ? 'text-orange-500 scale-110' : 'text-gray-400 hover:text-gray-600'}`}>
+                                <span className="text-xl">📊</span><span className="text-[10px] font-bold">洞察</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MainApp />);
+    </script>
+</body>
+</html>

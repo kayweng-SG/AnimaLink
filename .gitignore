@@ -3,3 +3,6 @@ dist
 .env
 .env.local
 *.log
+Key.txt
+.DS_Store
+.vscode/settings.json

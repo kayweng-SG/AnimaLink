@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchMegaPet, getErrorMessage } from '@/lib/fetchMegaPet';
+import { fetchMegaPet } from '@/lib/fetchMegaPet';
+import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import { withTimeout } from '@/lib/utils/withTimeout';
 import { startPetMbtiAssessment } from '@/lib/startPetMbtiAssessment';
 import type { StartAssessmentResult } from '@/lib/startPetMbtiAssessment';
 import { getSupabaseClient } from '@/lib/supabaseClient';
@@ -17,24 +19,6 @@ type PageStatus = 'loading' | 'ready' | 'error';
 type WelcomePageProps = {
   onAssessmentStarted?: (result: StartAssessmentResult, petName: string) => void;
 };
-
-async function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
-  let timer: number | undefined;
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => {
-      reject(new Error('資料讀取逾時，請稍後再試'));
-    }, ms);
-  });
-
-  try {
-    return await Promise.race([Promise.resolve(promise), timeoutPromise]);
-  } catch (error) {
-    throw error instanceof Error ? error : new Error('無法連線至資料庫');
-  } finally {
-    if (timer !== undefined) window.clearTimeout(timer);
-  }
-}
 
 export default function WelcomePage({ onAssessmentStarted }: WelcomePageProps) {
   const supabase = useMemo(() => getSupabaseClient(), []);
@@ -71,6 +55,7 @@ export default function WelcomePage({ onAssessmentStarted }: WelcomePageProps) {
       const data = await withTimeout(
         fetchMegaPet(supabase, ownerId),
         REQUEST_TIMEOUT_MS,
+        '資料讀取逾時，請稍後再試',
       );
       setPet(data);
       setStatus('ready');

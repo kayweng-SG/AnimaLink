@@ -12,7 +12,7 @@ export type CBarqDimensionKey =
   | 'excitability'
   | 'attachment_attention_seeking';
 
-/** 對應 Supabase pet_mbti_assessments 欄位名稱 */
+/** 對應 Supabase assessment_record 欄位名稱 */
 export const C_BARQ_DB_COLUMN: Record<CBarqDimensionKey, string> = {
   stranger_directed_aggression: 'strangeraggr',
   owner_directed_aggression: 'owneraggr',

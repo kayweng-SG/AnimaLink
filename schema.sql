@@ -63,11 +63,11 @@ CREATE TABLE breed_health_risk_mapping (
 -- 模組 B：動態用戶與寵物主檔
 -- ==========================================
 
--- 4. 用戶主檔
+-- 4. 用戶主檔（id 對齊 Supabase Auth）
 CREATE TABLE user_profile (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     email VARCHAR(255) UNIQUE NOT NULL,                     -- 電子郵件
-    auth_provider VARCHAR(20) NOT NULL,                     -- 驗證提供者: EMAIL, GOOGLE, APPLE, LINE
+    auth_provider VARCHAR(20) NOT NULL DEFAULT 'EMAIL',     -- 驗證提供者: EMAIL, GOOGLE, APPLE, LINE
     line_user_id VARCHAR(255),                              -- LINE 專屬識別碼
     
     -- 系統欄位
@@ -85,6 +85,7 @@ CREATE TABLE pet_profile (
     current_weight DECIMAL(5,2),                            -- 目前體重 (kg)
     gender VARCHAR(10),                                     -- 性別: MALE, FEMALE
     is_neutered BOOLEAN DEFAULT FALSE,                      -- 是否絕育
+    breed_name_zh VARCHAR(50),                              -- 品種中文名（Phase 1 手選）
     
     -- 系統欄位
     create_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -98,15 +99,26 @@ CREATE TABLE pet_profile (
 -- 6. 行為評估紀錄 (測驗結果結算)
 CREATE TABLE assessment_record (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    pet_id UUID REFERENCES pet_profile(id) ON DELETE CASCADE,
+    pet_id UUID NOT NULL REFERENCES pet_profile(id) ON DELETE CASCADE,
     test_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    framework VARCHAR(20) DEFAULT 'C-BARQ',
     
-    -- 結算分數 (標準 1-10 分)
-    score_sociability INT CHECK (score_sociability BETWEEN 1 AND 10),
-    score_trainability INT CHECK (score_trainability BETWEEN 1 AND 10),
-    score_energy INT CHECK (score_energy BETWEEN 1 AND 10),
-    score_alertness INT CHECK (score_alertness BETWEEN 1 AND 10),
-    score_anxiety INT CHECK (score_anxiety BETWEEN 1 AND 10),
+    -- C-BARQ 維度分數 (1-10)
+    strangeraggr INT CHECK (strangeraggr IS NULL OR strangeraggr BETWEEN 1 AND 10),
+    owneraggr INT CHECK (owneraggr IS NULL OR owneraggr BETWEEN 1 AND 10),
+    dogaggr INT CHECK (dogaggr IS NULL OR dogaggr BETWEEN 1 AND 10),
+    dogfear INT CHECK (dogfear IS NULL OR dogfear BETWEEN 1 AND 10),
+    sepprobs INT CHECK (sepprobs IS NULL OR sepprobs BETWEEN 1 AND 10),
+    excitability INT CHECK (excitability IS NULL OR excitability BETWEEN 1 AND 10),
+    attachatten INT CHECK (attachatten IS NULL OR attachatten BETWEEN 1 AND 10),
+    assessment_result JSONB,
+    
+    -- PRD 五軸雷達分數 (Phase 2 映射，可為 NULL)
+    score_sociability INT CHECK (score_sociability IS NULL OR score_sociability BETWEEN 1 AND 10),
+    score_trainability INT CHECK (score_trainability IS NULL OR score_trainability BETWEEN 1 AND 10),
+    score_energy INT CHECK (score_energy IS NULL OR score_energy BETWEEN 1 AND 10),
+    score_alertness INT CHECK (score_alertness IS NULL OR score_alertness BETWEEN 1 AND 10),
+    score_anxiety INT CHECK (score_anxiety IS NULL OR score_anxiety BETWEEN 1 AND 10),
     
     -- 系統欄位
     create_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -128,6 +140,8 @@ CREATE TABLE daily_behavior_record (
     visual_tag VARCHAR(50),                                 -- 外觀標籤 (如：便便顏色)
     emotion_tag VARCHAR(50),                                -- 情緒或誘因標籤
     memo TEXT,                                              -- 自由備忘錄
+    data_source VARCHAR(20) DEFAULT 'MANUAL',               -- MANUAL | IOT
+    status VARCHAR(20) DEFAULT 'active',                    -- UGC 審核預留
     
     -- 系統欄位
     create_date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,

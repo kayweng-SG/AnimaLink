@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PersonalityRadarChart from '@/components/charts/PersonalityRadarChart';
 import StreamingReport from '@/components/StreamingReport';
+import { mapCBarqToRadarDimensions } from '@/lib/mapCBarqToRadar';
 import {
   C_BARQ_QUESTIONS,
   C_BARQ_SCORING_QUESTIONS,
   type CBarqOption,
 } from '@/data/cBarqQuestions';
+import { useAuth } from '@/hooks/useAuth';
 import {
   applyAnswerToAccumulator,
   createEmptyAccumulator,
@@ -17,6 +20,7 @@ import { saveAssessmentScores } from '@/lib/saveAssessmentScores';
 import { startPetMbtiAssessment } from '@/lib/startPetMbtiAssessment';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { verifySupabaseClient } from '@/lib/verifySupabaseClient';
+import { AnalyticsEvents } from '@/lib/analyticsEvents';
 import { trackEvent } from '@/lib/analytics';
 import type { PetRow } from '@/types/database';
 
@@ -26,6 +30,11 @@ export type MegaDisplay = {
 };
 
 type AssessmentStage = 'welcome' | 'questionnaire' | 'report';
+
+type AssessmentUIProps = {
+  /** 返回 App 首頁（路由模式） */
+  onExitHome?: () => void;
+};
 
 type ChatMessage = {
   sender: 'ai' | 'user';
@@ -41,8 +50,9 @@ const DEFAULT_MEGA: MegaDisplay = {
 const TOTAL_STEPS = C_BARQ_QUESTIONS.length;
 const SCORING_TOTAL = C_BARQ_SCORING_QUESTIONS.length;
 
-export default function AssessmentUI() {
+export default function AssessmentUI({ onExitHome }: AssessmentUIProps) {
   const supabase = useMemo(() => getSupabaseClient(), []);
+  const { user } = useAuth();
 
   const [stage, setStage] = useState<AssessmentStage>('welcome');
   const [mega, setMega] = useState<MegaDisplay>(DEFAULT_MEGA);
@@ -83,10 +93,8 @@ export default function AssessmentUI() {
     }
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const pet = await fetchMegaPet(supabase, session?.user?.id ?? null);
+      const ownerId = user?.id ?? null;
+      const pet = await fetchMegaPet(supabase, ownerId);
       setPetRow(pet);
       setMega({ name: pet.name, breed: DEFAULT_MEGA.breed });
       setLoadStatus('ready');
@@ -95,7 +103,7 @@ export default function AssessmentUI() {
       setLoadStatus('ready');
       setLoadError(getErrorMessage(error));
     }
-  }, [supabase]);
+  }, [supabase, user?.id]);
 
   useEffect(() => {
     loadMega();
@@ -134,7 +142,7 @@ export default function AssessmentUI() {
       try {
         if (assessmentId && supabase) {
           await saveAssessmentScores(assessmentId, scores, supabase);
-          trackEvent('pet_mbti_scores_saved', {
+          trackEvent(AnalyticsEvents.ASSESSMENT_SCORES_SAVED, {
             assessment_id: assessmentId,
             pet_name: mega.name,
           });
@@ -153,38 +161,51 @@ export default function AssessmentUI() {
           options: null,
         },
       ]);
-      trackEvent('pet_mbti_questionnaire_completed', { pet_name: mega.name });
+      trackEvent(AnalyticsEvents.ASSESSMENT_COMPLETED, { pet_name: mega.name });
       setStage('report');
     },
     [assessmentId, supabase, mega.name],
   );
 
+  const [startError, setStartError] = useState<string | null>(null);
+
   const handleStartAssessment = async () => {
-    trackEvent('pet_mbti_ui_start_clicked', { pet_name: mega.name });
+    setStartError(null);
     setDimensionAccumulator(createEmptyAccumulator());
     setFinalScores(null);
     setSaveError(null);
     setMessages([]);
     setCurrentStep(0);
 
-    if (petRow && supabase) {
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.user) {
-          const { assessmentId: newId } = await startPetMbtiAssessment(
-            petRow,
-            supabase,
-          );
-          setAssessmentId(newId);
-        }
-      } catch {
-        setAssessmentId(null);
-      }
+    if (!user) {
+      setStartError('請先登入後再開始測驗，以符合 RLS 資料安全政策。');
+      return;
     }
 
-    setStage('questionnaire');
+    if (!petRow || !supabase) {
+      setStartError('無法載入寵物資料，請稍後再試。');
+      return;
+    }
+
+    try {
+      const { assessmentId: newId } = await startPetMbtiAssessment(
+        petRow,
+        supabase,
+      );
+      setAssessmentId(newId);
+      setStage('questionnaire');
+    } catch (error) {
+      setAssessmentId(null);
+      setStartError(getErrorMessage(error));
+    }
+  };
+
+  const handleExitHome = () => {
+    if (onExitHome) {
+      onExitHome();
+      return;
+    }
+    handleRestart();
   };
 
   const handleOptionClick = (option: CBarqOption) => {
@@ -236,8 +257,10 @@ export default function AssessmentUI() {
       <WelcomeStaticView
         mega={mega}
         loadError={loadError}
+        startError={startError}
         onStart={handleStartAssessment}
         onRetry={loadMega}
+        onExitHome={onExitHome ? handleExitHome : undefined}
       />
     );
   }
@@ -252,7 +275,7 @@ export default function AssessmentUI() {
         isSaving={isSaving}
         chatEndRef={chatEndRef}
         onOptionClick={handleOptionClick}
-        onExit={handleRestart}
+        onExit={handleExitHome}
       />
     );
   }
@@ -262,7 +285,7 @@ export default function AssessmentUI() {
       mega={mega}
       scores={finalScores}
       saveError={saveError}
-      onRestart={handleRestart}
+      onRestart={handleExitHome}
     />
   );
 }
@@ -270,15 +293,19 @@ export default function AssessmentUI() {
 type WelcomeStaticViewProps = {
   mega: MegaDisplay;
   loadError: string | null;
+  startError?: string | null;
   onStart: () => void;
   onRetry: () => void;
+  onExitHome?: () => void;
 };
 
 function WelcomeStaticView({
   mega,
   loadError,
+  startError,
   onStart,
   onRetry,
+  onExitHome,
 }: WelcomeStaticViewProps) {
   return (
     <div className="flex h-full flex-1 flex-col overflow-hidden bg-gradient-to-br from-orange-50 via-amber-50/80 to-white">
@@ -346,11 +373,29 @@ function WelcomeStaticView({
             </div>
           )}
 
+          {startError && (
+            <div
+              role="alert"
+              className="mx-auto mt-4 w-full max-w-xs rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-xs text-red-800"
+            >
+              {startError}
+            </div>
+          )}
+
           <div className="mt-auto pt-10">
             <StartAssessmentButton onClick={onStart} />
             <p className="mt-3 text-center text-[11px] text-gray-400">
               {SCORING_TOTAL} 題 · 約 5–8 分鐘
             </p>
+            {onExitHome && (
+              <button
+                type="button"
+                onClick={onExitHome}
+                className="mt-4 w-full rounded-xl border border-gray-200 py-2.5 text-sm font-bold text-gray-500 hover:bg-gray-50"
+              >
+                返回首頁
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -475,6 +520,10 @@ type ReportViewProps = {
 };
 
 function ReportView({ mega, scores, saveError, onRestart }: ReportViewProps) {
+  const radarDimensions = scores
+    ? mapCBarqToRadarDimensions(scores.dimensions)
+    : null;
+
   return (
     <div className="flex h-full flex-1 flex-col overflow-y-auto bg-gradient-to-br from-orange-50 via-amber-50/80 to-white px-6 pb-10 pt-10">
       <section className="text-center">
@@ -487,8 +536,21 @@ function ReportView({ mega, scores, saveError, onRestart }: ReportViewProps) {
         <p className="mt-1 text-sm text-gray-500">{mega.breed}</p>
       </section>
 
+      {radarDimensions && (
+        <section className="mx-auto mt-6 w-full max-w-xs rounded-2xl border border-orange-100 bg-white/90 p-4 shadow-sm">
+          <p className="mb-1 text-center text-xs font-bold text-orange-700">
+            性格雷達圖（1–10）
+          </p>
+          <PersonalityRadarChart
+            dimensions={radarDimensions}
+            petName={mega.name}
+            height={220}
+          />
+        </section>
+      )}
+
       {scores && (
-        <div className="mx-auto mt-6 w-full max-w-xs rounded-2xl border border-orange-100 bg-white/90 p-4 shadow-sm">
+        <div className="mx-auto mt-4 w-full max-w-xs rounded-2xl border border-orange-100 bg-white/90 p-4 shadow-sm">
           <p className="mb-3 text-xs font-bold text-orange-700">
             C-BARQ 維度分數（1–10）
           </p>

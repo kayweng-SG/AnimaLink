@@ -9,12 +9,13 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  appType: 'spa',
   server: {
-    open: '/pet-mbti.html',
+    open: '/',
   },
   build: {
     rollupOptions: {
-      input: 'pet-mbti.html',
+      input: 'index.html',
     },
   },
 });

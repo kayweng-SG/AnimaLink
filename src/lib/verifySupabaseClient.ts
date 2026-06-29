@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSupabaseClientConfigured } from '@/lib/supabaseClient';
+import { withTimeout } from '@/lib/utils/withTimeout';
 
 const REQUEST_TIMEOUT_MS = 8_000;
 
@@ -7,24 +8,6 @@ export type SupabaseClientStatus =
   | { state: 'checking' }
   | { state: 'ready' }
   | { state: 'error'; message: string };
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      reject(new Error('連線逾時，請稍後再試'));
-    }, ms);
-
-    promise
-      .then((value) => {
-        window.clearTimeout(timer);
-        resolve(value);
-      })
-      .catch((error: unknown) => {
-        window.clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error('無法連線至 Supabase'));
-      });
-  });
-}
 
 function assertClientShape(client: SupabaseClient): void {
   if (typeof client.auth?.getSession !== 'function') {
@@ -56,7 +39,11 @@ export async function verifySupabaseClient(
   try {
     assertClientShape(client);
 
-    const { error } = await withTimeout(client.auth.getSession(), REQUEST_TIMEOUT_MS);
+    const { error } = await withTimeout(
+      client.auth.getSession(),
+      REQUEST_TIMEOUT_MS,
+      '連線逾時，請稍後再試',
+    );
 
     if (error) {
       return { state: 'error', message: error.message };

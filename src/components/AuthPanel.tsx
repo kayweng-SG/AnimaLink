@@ -1,9 +1,9 @@
 import { FormEvent, useState } from 'react';
-import { getErrorMessage } from '@/lib/fetchMegaPet';
+import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 import { getSupabaseClientOrThrow } from '@/lib/supabaseClient';
 
 type AuthPanelProps = {
-  onAuthenticated?: () => void;
+  onAuthenticated?: (mode: 'login' | 'signup') => void;
 };
 
 export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
@@ -50,7 +50,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
       if (!session) {
         throw new Error('登入成功但 Session 尚未就緒，請再試一次');
       }
-      onAuthenticated?.();
+      onAuthenticated?.(isLoginMode ? 'login' : 'signup');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

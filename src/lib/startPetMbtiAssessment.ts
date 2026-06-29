@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getErrorMessage } from '@/lib/fetchMegaPet';
-import { assertUserOwnsPet, resolvePetsTableId } from '@/lib/petOwnership';
+import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import { withTimeout } from '@/lib/utils/withTimeout';
+import { assertUserOwnsPet } from '@/lib/petOwnership';
 import { getSupabaseClientOrThrow } from '@/lib/supabaseClient';
+import { AnalyticsEvents } from '@/lib/analyticsEvents';
 import { trackEvent } from '@/lib/analytics';
 import type { Database, PetRow } from '@/types/database';
 
@@ -11,15 +13,6 @@ export type StartAssessmentResult = {
   assessmentId: string;
   petId: string;
 };
-
-function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
-  return Promise.race([
-    Promise.resolve(promise),
-    new Promise<never>((_, reject) => {
-      window.setTimeout(() => reject(new Error('建立測驗逾時，請稍後再試')), ms);
-    }),
-  ]);
-}
 
 function mapRlsError(message: string): string {
   if (
@@ -33,7 +26,7 @@ function mapRlsError(message: string): string {
 }
 
 /**
- * 在通過飼主驗證後，於 pet_mbti_assessments 新增一筆紀錄。
+ * 在通過飼主驗證後，於 assessment_record 新增一筆紀錄。
  * 需已登入；RLS 應限制僅 pet 的 owner 可 insert。
  */
 export async function startPetMbtiAssessment(
@@ -55,15 +48,18 @@ export async function startPetMbtiAssessment(
   }
 
   await assertUserOwnsPet(supabase, user, pet);
-  const petsTableId = await resolvePetsTableId(supabase, user, pet);
 
   const insertPromise = supabase
-    .from('pet_mbti_assessments')
-    .insert({ pet_id: petsTableId })
+    .from('assessment_record')
+    .insert({ pet_id: pet.id, framework: 'C-BARQ' })
     .select('id, pet_id')
     .single();
 
-  const { data, error } = await withTimeout(insertPromise, REQUEST_TIMEOUT_MS);
+  const { data, error } = await withTimeout(
+    insertPromise,
+    REQUEST_TIMEOUT_MS,
+    '建立測驗逾時，請稍後再試',
+  );
 
   if (error) {
     throw new Error(mapRlsError(getErrorMessage(error)));
@@ -73,7 +69,7 @@ export async function startPetMbtiAssessment(
     throw new Error('測驗紀錄建立失敗，請稍後再試。');
   }
 
-  trackEvent('pet_mbti_assessment_started', {
+  trackEvent(AnalyticsEvents.ASSESSMENT_STARTED, {
     assessment_id: data.id,
     pet_id: data.pet_id,
     pet_name: pet.name,
