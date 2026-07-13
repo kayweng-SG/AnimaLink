@@ -2,26 +2,23 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Database, PetRow } from '@/types/database';
 
 /**
- * 確認目前登入使用者為該寵物飼主（對齊 RLS：僅 owner 可寫入測驗）。
+ * 確認目前登入使用者已綁定該寵物（對齊 RLS：pet_user_binding）。
  */
 export async function assertUserOwnsPet(
   supabase: SupabaseClient<Database>,
   user: User,
   pet: PetRow,
 ): Promise<void> {
-  if (pet.owner_id !== user.id) {
-    throw new Error('您沒有此寵物的測驗權限，請使用綁定該寵物的帳號登入。');
-  }
-
   const { data, error } = await supabase
-    .from('pet_profile')
+    .from('pet_user_binding')
     .select('id')
-    .eq('id', pet.id)
+    .eq('pet_id', pet.id)
     .eq('user_id', user.id)
+    .is('delete_date', null)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) {
-    throw new Error('找不到您名下的寵物檔案，無法建立測驗。');
+    throw new Error('您沒有此寵物的操作權限，請確認帳號已綁定該寵物。');
   }
 }

@@ -31,12 +31,15 @@ export default function IconGridSelector({
       <p className="text-sm font-bold text-gray-700">{label}</p>
       <div className={`grid ${gridClass} gap-1.5`}>
         {items.map((item) => {
-          const selected = value === item.id;
+          const itemId = Number(item.id);
+          const selected = value != null && Number(value) === itemId;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onChange(item.id)}
+              onClick={() => {
+                if (!selected) onChange(itemId);
+              }}
               className={`flex flex-col items-center justify-center rounded-xl border-2 py-3 transition-all active:scale-95 ${
                 selected
                   ? 'scale-105 border-orange-500 bg-orange-50 shadow-sm'

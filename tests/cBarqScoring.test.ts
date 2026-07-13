@@ -1,44 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyAnswerToAccumulator,
   createEmptyAccumulator,
   finalizeCBarqScores,
+  normalizeCBarqDimensions,
   scaleDimensionScore,
 } from '@/lib/cBarqScoring';
-import type { CBarqDimensionKey } from '@/data/cBarqQuestions';
+import { C_BARQ_SCORING_QUESTIONS } from '@/data/cBarqQuestions';
+import { buildMegaScenarioAccumulator } from './helpers/buildMegaScenarioAccumulator';
 
-/** Mega 基準測試案例答案 */
-function buildMegaAccumulator() {
-  let acc = createEmptyAccumulator();
-  const answers: Array<[CBarqDimensionKey, number, number]> = [
-    ['stranger_directed_aggression', 1, 2],
-    ['dog_fear', 1, 2],
-    ['owner_directed_aggression', 0, 1],
-    ['dog_directed_aggression', 0, 1],
-    ['separation_related_problems', 1, 2],
-    ['excitability', 3, 2],
-    ['attachment_attention_seeking', 1, 1],
-  ];
-  for (const [dim, value, weight] of answers) {
-    acc = applyAnswerToAccumulator(acc, dim, value, weight);
-  }
-  return acc;
-}
-
-describe('cBarqScoring — Mega 基準', () => {
-  it('finalizeCBarqScores 產出 7 個維度且分數在 1–10', () => {
-    const result = finalizeCBarqScores(buildMegaAccumulator());
+describe('cBarqScoring — Mega 情境基準', () => {
+  it('finalizeCBarqScores 產出 14 個子量表且分數在 1–10', () => {
+    const result = finalizeCBarqScores(buildMegaScenarioAccumulator());
     const values = Object.values(result.dimensions);
 
-    expect(values).toHaveLength(7);
+    expect(values).toHaveLength(14);
     for (const score of values) {
       expect(score).toBeGreaterThanOrEqual(1);
       expect(score).toBeLessThanOrEqual(10);
     }
   });
 
+  it('payload version 2 且含 14 題情境計分', () => {
+    const result = finalizeCBarqScores(buildMegaScenarioAccumulator());
+    expect(result.version).toBe(2);
+    expect(result.scoring_question_count).toBe(C_BARQ_SCORING_QUESTIONS.length);
+  });
+
+  it('情境題涵蓋可訓練性與活力子量表', () => {
+    const result = finalizeCBarqScores(buildMegaScenarioAccumulator());
+    expect(result.dimensions.trainability).toBeGreaterThan(5);
+    expect(result.dimensions.energy_level).toBeGreaterThan(4);
+  });
+
   it('db_columns 與 dimensions 對應一致', () => {
-    const result = finalizeCBarqScores(buildMegaAccumulator());
+    const result = finalizeCBarqScores(buildMegaScenarioAccumulator());
     expect(result.db_columns.strangeraggr).toBe(
       result.dimensions.stranger_directed_aggression,
     );
@@ -49,8 +44,22 @@ describe('cBarqScoring — Mega 基準', () => {
     expect(scaleDimensionScore(0, 0)).toBe(1);
   });
 
+  it('normalizeCBarqDimensions 補齊 legacy 七維', () => {
+    const normalized = normalizeCBarqDimensions({
+      stranger_directed_aggression: 3,
+      excitability: 7,
+    });
+    expect(normalized.dog_rivalry).toBe(5);
+    expect(normalized.stranger_directed_aggression).toBe(3);
+  });
+
   it('framework 固定為 C-BARQ', () => {
-    const result = finalizeCBarqScores(buildMegaAccumulator());
+    const result = finalizeCBarqScores(buildMegaScenarioAccumulator());
     expect(result.framework).toBe('C-BARQ');
+  });
+
+  it('未作答子量表維持最低分', () => {
+    const result = finalizeCBarqScores(createEmptyAccumulator());
+    expect(result.dimensions.stranger_directed_aggression).toBe(1);
   });
 });

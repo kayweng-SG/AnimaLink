@@ -1,45 +1,62 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useActivePet } from '@/context/ActivePetContext';
 import { useAuth } from '@/hooks/useAuth';
-import { fetchMegaPet } from '@/lib/fetchMegaPet';
-import { getErrorMessage } from '@/lib/utils/getErrorMessage';
-import { withTimeout } from '@/lib/utils/withTimeout';
-import type { PetRow } from '@/types/database';
-
-const REQUEST_TIMEOUT_MS = 8_000;
+import { AnalyticsEvents } from '@/lib/analyticsEvents';
+import { trackEvent } from '@/lib/analytics';
+import { getNextPetInList } from '@/lib/pets/getNextPetInList';
+import { filterActivePets } from '@/lib/pets/fetchUserPets';
 
 export function useTrackingPet() {
   const { user, supabase } = useAuth();
-  const [pet, setPet] = useState<PetRow | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { activePet, pets, setActivePetId, isLoading, error, reload } =
+    useActivePet();
 
-  const loadPet = useCallback(async () => {
-    if (!supabase || !user) {
-      setIsLoading(false);
-      return;
-    }
+  const activePets = useMemo(() => filterActivePets(pets), [pets]);
 
-    setIsLoading(true);
-    setError(null);
+  const selectPet = useCallback(
+    (petId: string) => {
+      if (petId === activePet?.id) return;
+      setActivePetId(petId);
+      trackEvent(AnalyticsEvents.PET_SWITCHED, {
+        pet_id: petId,
+        source: 'track_checkin',
+      });
+    },
+    [activePet?.id, setActivePetId],
+  );
 
-    try {
-      const data = await withTimeout(
-        fetchMegaPet(supabase, user.id),
-        REQUEST_TIMEOUT_MS,
-        '載入寵物資料逾時',
-      );
-      setPet(data);
-    } catch (err) {
-      setPet(null);
-      setError(getErrorMessage(err));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [supabase, user]);
+  const getNextPet = useCallback(() => {
+    if (!activePet) return null;
+    return getNextPetInList(activePets, activePet.id);
+  }, [activePet, activePets]);
+
+  return {
+    pet: activePet,
+    pets,
+    activePets,
+    hasMultiplePets: activePets.length > 1,
+    selectPet,
+    getNextPet,
+    isLoading,
+    error,
+    reload,
+    supabase,
+    user,
+  };
+}
+
+/** 切換打卡寵物時清空表單，避免資料寫錯寵物 */
+export function useResetOnPetChange(
+  petId: string | undefined,
+  resetForm: () => void,
+) {
+  const previousPetIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    void loadPet();
-  }, [loadPet]);
-
-  return { pet, isLoading, error, reload: loadPet, supabase, user };
+    if (!petId) return;
+    if (previousPetIdRef.current && previousPetIdRef.current !== petId) {
+      resetForm();
+    }
+    previousPetIdRef.current = petId;
+  }, [petId, resetForm]);
 }

@@ -4,8 +4,16 @@ import {
   TRACKING_SUB_CATEGORY_ICONS,
   TRACKING_SUB_CATEGORY_LABELS,
 } from '@/data/trackingCategories';
-import { fetchMegaPet } from '@/lib/fetchMegaPet';
 import type { CBarqAssessmentResultPayload } from '@/lib/cBarqScoring';
+import { normalizeCBarqDimensions } from '@/lib/cBarqScoring';
+import { runBehaviorDataPipeline } from '@/lib/behavior/recomputeBehaviorPipeline';
+import { evaluateDynamicAlerts } from '@/lib/alerts/evaluateDynamicAlerts';
+import { fetchOpenAlerts } from '@/lib/alerts/fetchOpenAlerts';
+import { fetchPetMetricBaselines, type PersonalBaselinesSnapshot } from '@/lib/baseline/fetchPetMetricBaselines';
+import { fetchCurrentPetMbtiProfile } from '@/lib/assessment/fetchPetMbtiProfile';
+import {
+  computeTodayInstantScores,
+} from '@/lib/dashboard/computeTodayInstantScores';
 import {
   computeVitalityIndex,
   mapCBarqToRadarDimensions,
@@ -14,10 +22,14 @@ import {
 import { fetchStreakSummary, type StreakSummary } from '@/lib/gamification/fetchStreakSummary';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 import { withTimeout } from '@/lib/utils/withTimeout';
+import { mapObservationToDailyRow } from '@/lib/tracking/saveDailyRecord';
+import { fetchBehaviorObservationsForPet } from '@/lib/behavior/saveBehaviorObservation';
 import type {
+  AlertEventRow,
   AssessmentRecordRow,
   DailyBehaviorRecordRow,
   Database,
+  PetMbtiProfileRow,
   PetRow,
 } from '@/types/database';
 
@@ -41,14 +53,19 @@ export type LastCheckInSummary = {
 export type DashboardSnapshot = {
   pet: PetRow;
   latestAssessment: AssessmentRecordRow | null;
+  petMbtiProfile: PetMbtiProfileRow | null;
   radarDimensions: RadarDimensions | null;
   vitalityIndex: number | null;
   anxietyScore: number | null;
+  todayPhysioScore: number | null;
+  todayEmotionScore: number | null;
   hasCompletedAssessment: boolean;
   todos: DashboardTodoItem[];
   completionRate: number;
   lastCheckIn: LastCheckInSummary;
   streak: StreakSummary;
+  openAlerts: AlertEventRow[];
+  personalBaselines: PersonalBaselinesSnapshot;
 };
 
 function getLocalDayBounds(): { start: string; end: string } {
@@ -69,14 +86,18 @@ function resolveCBarqPayload(
   row: AssessmentRecordRow,
 ): CBarqAssessmentResultPayload | null {
   if (row.assessment_result) {
-    return row.assessment_result;
+    return {
+      ...row.assessment_result,
+      dimensions: normalizeCBarqDimensions(row.assessment_result.dimensions),
+    };
   }
   if (row.strangeraggr == null) return null;
 
   return {
     framework: 'C-BARQ',
+    version: 2,
     computed_at: row.test_date ?? new Date().toISOString(),
-    dimensions: {
+    dimensions: normalizeCBarqDimensions({
       stranger_directed_aggression: row.strangeraggr ?? 1,
       owner_directed_aggression: row.owneraggr ?? 1,
       dog_directed_aggression: row.dogaggr ?? 1,
@@ -84,9 +105,10 @@ function resolveCBarqPayload(
       separation_related_problems: row.sepprobs ?? 1,
       excitability: row.excitability ?? 1,
       attachment_attention_seeking: row.attachatten ?? 1,
-    },
+    }),
     db_columns: {},
     raw: {} as CBarqAssessmentResultPayload['raw'],
+    scoring_question_count: 0,
   };
 }
 
@@ -134,20 +156,20 @@ function findLastCheckIn(
   };
 }
 
+export type FetchDashboardSnapshotOptions = {
+  /** 是否同步跑行為管線與動態預警（首頁初次載入用；背景刷新可關閉以加速） */
+  syncAlerts?: boolean;
+};
+
 export async function fetchDashboardSnapshot(
   supabase: SupabaseClient<Database>,
-  ownerId: string,
+  pet: PetRow,
+  options: FetchDashboardSnapshotOptions = {},
 ): Promise<DashboardSnapshot> {
   try {
-    const pet = await withTimeout(
-      fetchMegaPet(supabase, ownerId),
-      REQUEST_TIMEOUT_MS,
-      '資料讀取逾時，請稍後再試',
-    );
-
     const { start, end } = getLocalDayBounds();
 
-    const [assessmentResult, todayResult] = await withTimeout(
+    const [assessmentResult, todayObservations, petMbtiProfile] = await withTimeout(
       Promise.all([
         supabase
           .from('assessment_record')
@@ -156,6 +178,24 @@ export async function fetchDashboardSnapshot(
           .order('test_date', { ascending: false })
           .limit(1)
           .maybeSingle(),
+        fetchBehaviorObservationsForPet(supabase, pet.id, {
+          sinceIso: start,
+          untilIso: end,
+        }),
+        fetchCurrentPetMbtiProfile(supabase, pet.id),
+      ]),
+      REQUEST_TIMEOUT_MS,
+      '儀表板資料讀取逾時，請稍後再試',
+    );
+
+    if (assessmentResult.error) throw assessmentResult.error;
+
+    let todayRecords: DailyBehaviorRecordRow[] = todayObservations.map(
+      mapObservationToDailyRow,
+    );
+
+    if (todayRecords.length === 0) {
+      const legacyResult = await withTimeout(
         supabase
           .from('daily_behavior_record')
           .select('*')
@@ -163,16 +203,14 @@ export async function fetchDashboardSnapshot(
           .gte('record_time', start)
           .lte('record_time', end)
           .order('record_time', { ascending: false }),
-      ]),
-      REQUEST_TIMEOUT_MS,
-      '儀表板資料讀取逾時，請稍後再試',
-    );
-
-    if (assessmentResult.error) throw assessmentResult.error;
-    if (todayResult.error) throw todayResult.error;
+        REQUEST_TIMEOUT_MS,
+        '讀取今日 legacy 紀錄逾時',
+      );
+      if (legacyResult.error) throw legacyResult.error;
+      todayRecords = legacyResult.data ?? [];
+    }
 
     const latestAssessment = assessmentResult.data;
-    const todayRecords = todayResult.data ?? [];
     const hasCompletedAssessment = isAssessmentComplete(latestAssessment);
 
     const todaySubCategories = new Set(
@@ -197,19 +235,44 @@ export async function fetchDashboardSnapshot(
       }
     }
 
-    const streak = await fetchStreakSummary(supabase, pet.id);
+    const { physioScore, emotionScore } = computeTodayInstantScores(todayRecords);
+
+    const syncAlerts = options.syncAlerts !== false;
+    if (syncAlerts) {
+      const todayDateKey = new Date().toISOString().slice(0, 10);
+      try {
+        await runBehaviorDataPipeline(supabase, pet.id, todayDateKey);
+        await evaluateDynamicAlerts(supabase, pet.id, {
+          todayActivity: physioScore,
+          todayEmotion: emotionScore,
+        });
+      } catch {
+        // 預警評估失敗不阻擋儀表板載入
+      }
+    }
+
+    const [streak, openAlerts, personalBaselines] = await Promise.all([
+      fetchStreakSummary(supabase, pet.id),
+      fetchOpenAlerts(supabase, pet.id, 5),
+      fetchPetMetricBaselines(supabase, pet.id),
+    ]);
 
     return {
       pet,
       latestAssessment,
+      petMbtiProfile,
       radarDimensions,
       vitalityIndex,
       anxietyScore,
+      todayPhysioScore: physioScore,
+      todayEmotionScore: emotionScore,
       hasCompletedAssessment,
       todos,
       completionRate,
       lastCheckIn: findLastCheckIn(todayRecords),
       streak,
+      openAlerts,
+      personalBaselines,
     };
   } catch (error) {
     throw new Error(getErrorMessage(error, '無法載入儀表板資料'));

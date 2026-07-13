@@ -22,8 +22,11 @@ export const POOP_AMOUNTS = [
 ] as const;
 
 export const POOP_MOODS = [
-  { id: 'easy', icon: '😊', label: '輕鬆' },
-  { id: 'straining', icon: '😣', label: '費力' },
+  { id: 'smooth', icon: '😊', label: '順暢無阻', hint: '輕鬆、迅速' },
+  { id: 'brewing', icon: '🙂', label: '正常醞釀', hint: '規律、需要一點時間' },
+  { id: 'tenesmus', icon: '🔁', label: '欲罷不能', hint: '反覆蹲下、解不乾淨' },
+  { id: 'constipation', icon: '😣', label: '費力頓挫', hint: '明顯用力、便便過硬' },
+  { id: 'obstruction', icon: '🆘', label: '痛苦受阻', hint: '極度困難、哀鳴或放棄' },
 ] as const;
 
 export const WALK_SOCIAL_LEVELS = [
@@ -33,6 +36,17 @@ export const WALK_SOCIAL_LEVELS = [
 ] as const;
 
 export const WALK_MINUTES = { min: 5, max: 120, default: 20, step: 5 } as const;
+
+export const PLAY_MINUTES = { min: 5, max: 90, default: 15, step: 5 } as const;
+
+/** 遊戲互動激烈程度（1–5） */
+export const PLAY_INTENSITY_LEVELS = [
+  { value: 1, icon: '🌿', label: '很溫和' },
+  { value: 2, icon: '🙂', label: '適中' },
+  { value: 3, icon: '🎾', label: '偏激烈' },
+  { value: 4, icon: '🔥', label: '很激烈' },
+  { value: 5, icon: '⚡', label: '超級激烈' },
+] as const;
 
 export const PLAY_RELEASE_LEVELS = [
   { value: 1, icon: '😴', label: '很少' },

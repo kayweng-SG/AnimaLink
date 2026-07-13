@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchBehaviorObservationsForPet } from '@/lib/behavior/saveBehaviorObservation';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 import { withTimeout } from '@/lib/utils/withTimeout';
 import type { DailyBehaviorRecordRow, Database } from '@/types/database';
+import { mapObservationToDailyRow } from '@/lib/tracking/saveDailyRecord';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -13,6 +15,28 @@ function getLocalDayBounds(): { start: string; end: string } {
   return { start: start.toISOString(), end: end.toISOString() };
 }
 
+async function fetchLegacyTodayRecords(
+  supabase: SupabaseClient<Database>,
+  petId: string,
+  start: string,
+  end: string,
+): Promise<DailyBehaviorRecordRow[]> {
+  const { data, error } = await withTimeout(
+    supabase
+      .from('daily_behavior_record')
+      .select('*')
+      .eq('pet_id', petId)
+      .gte('record_time', start)
+      .lte('record_time', end)
+      .order('record_time', { ascending: false }),
+    REQUEST_TIMEOUT_MS,
+    '讀取今日 legacy 紀錄逾時',
+  );
+
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function fetchTodayRecords(
   supabase: SupabaseClient<Database>,
   petId: string,
@@ -20,20 +44,16 @@ export async function fetchTodayRecords(
   const { start, end } = getLocalDayBounds();
 
   try {
-    const { data, error } = await withTimeout(
-      supabase
-        .from('daily_behavior_record')
-        .select('*')
-        .eq('pet_id', petId)
-        .gte('record_time', start)
-        .lte('record_time', end)
-        .order('record_time', { ascending: false }),
-      REQUEST_TIMEOUT_MS,
-      '讀取今日紀錄逾時，請稍後再試',
-    );
+    const observations = await fetchBehaviorObservationsForPet(supabase, petId, {
+      sinceIso: start,
+      untilIso: end,
+    });
 
-    if (error) throw error;
-    return data ?? [];
+    if (observations.length > 0) {
+      return observations.map(mapObservationToDailyRow);
+    }
+
+    return await fetchLegacyTodayRecords(supabase, petId, start, end);
   } catch (error) {
     throw new Error(getErrorMessage(error, '無法讀取今日打卡紀錄'));
   }

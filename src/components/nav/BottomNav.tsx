@@ -1,10 +1,11 @@
 import { NavLink, useLocation } from 'react-router-dom';
 
 const NAV_ITEMS = [
-  { to: '/', label: '首頁', icon: '🏠' },
-  { to: '/track', label: '打卡', icon: '✏️' },
-  { to: '/assessment', label: '測驗', icon: '📋' },
-  { to: '/profile', label: '我的', icon: '🐾' },
+  { to: '/', label: '首頁', icon: '🏠', match: (path: string) => path === '/' || path === '/alerts' || path === '/trends' || path === '/benchmark' || path === '/reports' || path === '/guide' },
+  { to: '/track', label: '打卡', icon: '✏️', match: (path: string) => path.startsWith('/track') },
+  { to: '/assessment', label: '測驗', icon: '🧠', match: (path: string) => path.startsWith('/assessment') },
+  { to: '/chat', label: '諮詢', icon: '💬', match: (path: string) => path.startsWith('/chat') },
+  { to: '/profile', label: '我的', icon: '🐾', match: (path: string) => path.startsWith('/profile') || path.startsWith('/pets') || path.startsWith('/share') },
 ] as const;
 
 export default function BottomNav() {
@@ -16,17 +17,14 @@ export default function BottomNav() {
       aria-label="主要導覽"
     >
       <ul className="flex items-stretch justify-around gap-1">
-        {NAV_ITEMS.map(({ to, label, icon }) => {
-          const isActive =
-            to === '/'
-              ? location.pathname === '/'
-              : location.pathname.startsWith(to);
+        {NAV_ITEMS.map(({ to, label, icon, match }) => {
+          const isActive = match(location.pathname);
 
           return (
             <li key={to} className="flex-1">
               <NavLink
                 to={to}
-                className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-2 text-[10px] font-bold transition-colors ${
+                className={`flex flex-col items-center gap-0.5 rounded-xl px-1.5 py-2 text-[10px] font-bold transition-colors ${
                   isActive
                     ? 'text-orange-600'
                     : 'text-gray-400 hover:text-gray-600'

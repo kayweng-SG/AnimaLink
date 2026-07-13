@@ -11,6 +11,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 export type StartAssessmentResult = {
   assessmentId: string;
+  sessionId: string;
   petId: string;
 };
 
@@ -20,14 +21,13 @@ function mapRlsError(message: string): string {
     message.includes('42501') ||
     message.includes('row-level security')
   ) {
-    return '權限不足：僅能為您自己名下的寵物建立測驗紀錄（RLS）。';
+    return '權限不足：僅能為您綁定的寵物建立測驗紀錄（RLS）。';
   }
   return message;
 }
 
 /**
- * 在通過飼主驗證後，於 assessment_record 新增一筆紀錄。
- * 需已登入；RLS 應限制僅 pet 的 owner 可 insert。
+ * 建立 assessment_session + assessment_record，開始 PET-MBTI / C-BARQ 測驗。
  */
 export async function startPetMbtiAssessment(
   pet: PetRow,
@@ -49,34 +49,61 @@ export async function startPetMbtiAssessment(
 
   await assertUserOwnsPet(supabase, user, pet);
 
-  const insertPromise = supabase
-    .from('assessment_record')
-    .insert({ pet_id: pet.id, framework: 'C-BARQ' })
-    .select('id, pet_id')
-    .single();
-
-  const { data, error } = await withTimeout(
-    insertPromise,
+  const { data: assessmentSession, error: createSessionError } = await withTimeout(
+    supabase
+      .from('assessment_session')
+      .insert({
+        pet_id: pet.id,
+        framework: 'C-BARQ',
+        status: 'in_progress',
+        created_by: user.id,
+      })
+      .select('id, pet_id')
+      .single(),
     REQUEST_TIMEOUT_MS,
-    '建立測驗逾時，請稍後再試',
+    '建立測驗會話逾時，請稍後再試',
   );
 
-  if (error) {
-    throw new Error(mapRlsError(getErrorMessage(error)));
+  if (createSessionError) {
+    throw new Error(mapRlsError(getErrorMessage(createSessionError)));
   }
 
-  if (!data) {
+  if (!assessmentSession) {
+    throw new Error('測驗會話建立失敗，請稍後再試。');
+  }
+
+  const { data: assessmentRecord, error: createRecordError } = await withTimeout(
+    supabase
+      .from('assessment_record')
+      .insert({
+        pet_id: pet.id,
+        session_id: assessmentSession.id,
+        framework: 'C-BARQ',
+      })
+      .select('id, pet_id')
+      .single(),
+    REQUEST_TIMEOUT_MS,
+    '建立測驗紀錄逾時，請稍後再試',
+  );
+
+  if (createRecordError) {
+    throw new Error(mapRlsError(getErrorMessage(createRecordError)));
+  }
+
+  if (!assessmentRecord) {
     throw new Error('測驗紀錄建立失敗，請稍後再試。');
   }
 
   trackEvent(AnalyticsEvents.ASSESSMENT_STARTED, {
-    assessment_id: data.id,
-    pet_id: data.pet_id,
+    assessment_id: assessmentRecord.id,
+    session_id: assessmentSession.id,
+    pet_id: assessmentRecord.pet_id,
     pet_name: pet.name,
   });
 
   return {
-    assessmentId: data.id,
-    petId: data.pet_id,
+    assessmentId: assessmentRecord.id,
+    sessionId: assessmentSession.id,
+    petId: assessmentRecord.pet_id,
   };
 }

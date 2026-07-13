@@ -1,4 +1,9 @@
+import { Link } from 'react-router-dom';
 import type { StreakSummary } from '@/lib/gamification/fetchStreakSummary';
+import {
+  formatStreakGuideExpiry,
+  isStreakGuideActive,
+} from '@/lib/gamification/formatStreakGuideExpiry';
 import { STREAK_MILESTONE_DAYS } from '@/lib/gamification/computeStreak';
 
 type StreakBadgeProps = {
@@ -6,14 +11,19 @@ type StreakBadgeProps = {
 };
 
 export default function StreakBadge({ streak }: StreakBadgeProps) {
-  const { streakDays, rewardMessage } = streak;
+  const { streakDays, rewardMessage, advancedGuideExpiresAt } = streak;
+  const guideActive = isStreakGuideActive(
+    streak.advancedGuideUnlocked,
+    advancedGuideExpiresAt,
+  );
+  const expiryLabel = formatStreakGuideExpiry(advancedGuideExpiresAt);
 
   if (streakDays <= 0) {
     return (
       <section className="mb-4 rounded-2xl border border-dashed border-gray-200 bg-white/60 p-4">
         <p className="text-xs font-bold text-gray-500">連續紀錄養成</p>
         <p className="mt-1 text-sm text-gray-400">
-          每天至少打卡一次，解鎖進階行為解讀指南
+          每天至少打卡一次，連續 {STREAK_MILESTONE_DAYS} 天解鎖進階行為解讀指南
         </p>
       </section>
     );
@@ -38,10 +48,33 @@ export default function StreakBadge({ streak }: StreakBadgeProps) {
           </span>
         )}
       </div>
+
+      {streak.daysUntilMilestone > 0 && (
+        <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-[11px] text-gray-600">
+          再堅持 <span className="font-bold text-orange-700">{streak.daysUntilMilestone}</span>{' '}
+          天，解鎖限時進階行為解讀指南
+        </p>
+      )}
+
       {rewardMessage && (
         <p className="mt-3 rounded-xl bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-orange-800">
-          {streakDays >= STREAK_MILESTONE_DAYS ? '🎁 ' : '✨ '}
+          {guideActive ? '🎁 ' : '✨ '}
           {rewardMessage}
+        </p>
+      )}
+
+      {guideActive && (
+        <Link
+          to="/guide"
+          className="mt-3 block rounded-xl bg-orange-600 py-2.5 text-center text-[11px] font-bold text-white shadow-sm"
+        >
+          開啟限時進階行為解讀指南 →
+        </Link>
+      )}
+
+      {!guideActive && streakDays >= STREAK_MILESTONE_DAYS && expiryLabel && (
+        <p className="mt-2 text-center text-[10px] text-gray-500">
+          指南已於 {expiryLabel} 到期；維持連續打卡可再次刷新
         </p>
       )}
     </section>

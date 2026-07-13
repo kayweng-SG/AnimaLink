@@ -1,56 +1,64 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import {
+  fetchUserPets,
+  resolveActivePet,
+} from '@/lib/pets/fetchUserPets';
+import { getStoredActivePetId } from '@/lib/pets/activePetStorage';
 import type { Database, PetProfileRow, PetRow } from '@/types/database';
 
 export { getErrorMessage };
 export const MEGA_PET_NAME = 'Mega';
 
-function mapPetProfileToPetRow(row: Pick<PetProfileRow, 'id' | 'user_id' | 'name'>): PetRow {
+function mapPetProfileToPetRow(
+  row: Pick<PetProfileRow, 'id' | 'user_id' | 'name' | 'breed_name_zh'>,
+): PetRow {
   return {
     id: row.id,
-    owner_id: row.user_id,
     name: row.name,
+    breed_name_zh: row.breed_name_zh,
+    primary_user_id: row.user_id,
   };
 }
 
-async function fetchMegaForOwner(
+/**
+ * 讀取目前帳號的「作用中」寵物。
+ * 優先順序：localStorage 已選寵物 → 名為 Mega → 第一隻綁定寵物。
+ */
+export async function fetchActivePet(
   supabase: SupabaseClient<Database>,
-  ownerId: string,
+  userId: string,
 ): Promise<PetRow> {
-  const { data: profilePet, error: profileError } = await supabase
-    .from('pet_profile')
-    .select('id, user_id, name')
-    .eq('user_id', ownerId)
-    .eq('name', MEGA_PET_NAME)
-    .maybeSingle();
+  const pets = await fetchUserPets(supabase, userId);
 
-  if (profileError) throw profileError;
-
-  if (!profilePet) {
-    throw new Error(
-      `您的帳號尚無名為「${MEGA_PET_NAME}」的寵物。請在註冊時綁定，或至寵物檔案新增。`,
-    );
+  if (pets.length === 0) {
+    throw new Error('您的帳號尚未綁定任何寵物，請至註冊或寵物檔案新增。');
   }
 
-  return mapPetProfileToPetRow(profilePet);
+  const storedId = getStoredActivePetId();
+  const fromStorage = resolveActivePet(pets, storedId);
+  if (fromStorage) return fromStorage;
+
+  const mega = pets.find((p) => p.name === MEGA_PET_NAME);
+  if (mega) return mega;
+
+  return pets[0];
 }
 
 /**
- * 讀取 Mega 寵物資料。
- * - 已登入：僅載入該飼主名下的 Mega（符合 RLS）。
- * - 未登入：載入公開基準案例供預覽（不可開始測驗）。
+ * @deprecated 請改用 fetchActivePet 或 fetchUserPets
  */
 export async function fetchMegaPet(
   supabase: SupabaseClient<Database>,
   ownerId?: string | null,
 ): Promise<PetRow> {
   if (ownerId) {
-    return fetchMegaForOwner(supabase, ownerId);
+    return fetchActivePet(supabase, ownerId);
   }
 
   const { data: profileRows, error: profileError } = await supabase
     .from('pet_profile')
-    .select('id, user_id, name')
+    .select('id, user_id, name, breed_name_zh')
     .eq('name', MEGA_PET_NAME)
     .limit(1);
 

@@ -1,21 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import DailyPlayRecommendationCard from '@/components/tracking/DailyPlayRecommendationCard';
+import StreakProgressCard from '@/components/tracking/StreakProgressCard';
+import TodayCheckInTimeline from '@/components/tracking/TodayCheckInTimeline';
+import TodayRecordsPanel from '@/components/tracking/TodayRecordsPanel';
+import TrackPetSwitcher from '@/components/tracking/TrackPetSwitcher';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import { DAILY_TRACKING_ITEMS } from '@/data/trackingCategories';
 import { useTrackingPet } from '@/hooks/useTrackingPet';
+import { fetchCurrentPetMbtiProfile } from '@/lib/assessment/fetchPetMbtiProfile';
+import { computeTodayInstantScores } from '@/lib/dashboard/computeTodayInstantScores';
+import { fetchStreakSummary, type StreakSummary } from '@/lib/gamification/fetchStreakSummary';
+import { recommendDailyPlayGame } from '@/lib/gamification/recommendDailyPlayGame';
 import { fetchTodayRecords, hasSubCategoryToday } from '@/lib/tracking/fetchTodayRecords';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import type { DailyBehaviorRecordRow } from '@/types/database';
 
 export default function TrackHubPage() {
-  const { pet, isLoading, error, supabase } = useTrackingPet();
+  const { pet, activePets, selectPet, isLoading, error, supabase } = useTrackingPet();
   const [completedSet, setCompletedSet] = useState<Set<string>>(new Set());
+  const [todayRecords, setTodayRecords] = useState<DailyBehaviorRecordRow[]>([]);
+  const [mbtiType, setMbtiType] = useState<string | null>(null);
+  const [streak, setStreak] = useState<StreakSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadToday = useCallback(async () => {
     if (!supabase || !pet) return;
     setLoadError(null);
     try {
-      const records = await fetchTodayRecords(supabase, pet.id);
+      const [records, mbtiProfile, streakSummary] = await Promise.all([
+        fetchTodayRecords(supabase, pet.id),
+        fetchCurrentPetMbtiProfile(supabase, pet.id),
+        fetchStreakSummary(supabase, pet.id),
+      ]);
+      setTodayRecords(records);
+      setMbtiType(mbtiProfile?.mbti_type ?? null);
+      setStreak(streakSummary);
       const done = new Set<string>();
       for (const item of DAILY_TRACKING_ITEMS) {
         if (hasSubCategoryToday(records, item.subCategory)) {
@@ -27,6 +47,16 @@ export default function TrackHubPage() {
       setLoadError(getErrorMessage(err));
     }
   }, [supabase, pet]);
+
+  const playRecommendation = useMemo(() => {
+    const { physioScore, emotionScore } = computeTodayInstantScores(todayRecords);
+    return recommendDailyPlayGame({
+      mbtiType,
+      todayPhysioScore: physioScore,
+      todayEmotionScore: emotionScore,
+      completedSubCategories: [...completedSet],
+    });
+  }, [mbtiType, todayRecords, completedSet]);
 
   useEffect(() => {
     void loadToday();
@@ -62,6 +92,14 @@ export default function TrackHubPage() {
         )}
       </header>
 
+      {pet && (
+        <TrackPetSwitcher pets={activePets} activePet={pet} onSelect={selectPet} />
+      )}
+
+      <DailyPlayRecommendationCard recommendation={playRecommendation} petId={pet.id} />
+
+      {streak && <StreakProgressCard streak={streak} />}
+
       <div className="grid grid-cols-2 gap-3">
         {DAILY_TRACKING_ITEMS.map((item) => {
           const done = completedSet.has(item.subCategory);
@@ -91,6 +129,14 @@ export default function TrackHubPage() {
           );
         })}
       </div>
+
+      <TodayCheckInTimeline records={todayRecords} />
+
+      <TodayRecordsPanel
+        records={todayRecords}
+        petId={pet.id}
+        onUpdated={() => void loadToday()}
+      />
     </div>
   );
 }

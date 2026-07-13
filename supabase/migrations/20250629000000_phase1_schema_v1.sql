@@ -85,7 +85,23 @@ CREATE TABLE IF NOT EXISTS daily_behavior_record (
 CREATE INDEX IF NOT EXISTS idx_daily_behavior_pet_id ON daily_behavior_record(pet_id);
 CREATE INDEX IF NOT EXISTS idx_daily_behavior_record_time ON daily_behavior_record(record_time);
 
--- Phase 1 columns on existing daily_behavior_record (if table pre-dates migration)
+-- Phase 1 columns on existing tables (if tables pre-date migration)
+ALTER TABLE assessment_record
+    ADD COLUMN IF NOT EXISTS framework VARCHAR(20) DEFAULT 'C-BARQ',
+    ADD COLUMN IF NOT EXISTS strangeraggr INT CHECK (strangeraggr IS NULL OR strangeraggr BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS owneraggr INT CHECK (owneraggr IS NULL OR owneraggr BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS dogaggr INT CHECK (dogaggr IS NULL OR dogaggr BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS dogfear INT CHECK (dogfear IS NULL OR dogfear BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS sepprobs INT CHECK (sepprobs IS NULL OR sepprobs BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS excitability INT CHECK (excitability IS NULL OR excitability BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS attachatten INT CHECK (attachatten IS NULL OR attachatten BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS assessment_result JSONB,
+    ADD COLUMN IF NOT EXISTS score_sociability INT CHECK (score_sociability IS NULL OR score_sociability BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS score_trainability INT CHECK (score_trainability IS NULL OR score_trainability BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS score_energy INT CHECK (score_energy IS NULL OR score_energy BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS score_alertness INT CHECK (score_alertness IS NULL OR score_alertness BETWEEN 1 AND 10),
+    ADD COLUMN IF NOT EXISTS score_anxiety INT CHECK (score_anxiety IS NULL OR score_anxiety BETWEEN 1 AND 10);
+
 ALTER TABLE daily_behavior_record
     ADD COLUMN IF NOT EXISTS data_source VARCHAR(20) DEFAULT 'MANUAL',
     ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active';

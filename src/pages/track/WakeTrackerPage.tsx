@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import MoodEmojiRow from '@/components/tracking/MoodEmojiRow';
+import RecordTimePicker from '@/components/tracking/RecordTimePicker';
 import SubmitSuccessToast from '@/components/tracking/SubmitSuccessToast';
 import TrackPageShell from '@/components/tracking/TrackPageShell';
 import TrackSubmitButton from '@/components/tracking/TrackSubmitButton';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import { WAKE_ENERGY_LEVELS } from '@/data/trackingFormOptions';
-import { useTrackingPet } from '@/hooks/useTrackingPet';
+import { useRecordDateTime } from '@/hooks/useRecordDateTime';
+import { useResetOnPetChange, useTrackingPet } from '@/hooks/useTrackingPet';
 import { saveDailyRecord } from '@/lib/tracking/saveDailyRecord';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 
 export default function WakeTrackerPage() {
-  const { pet, isLoading, error, supabase } = useTrackingPet();
+  const { pet, selectPet, getNextPet, isLoading, error, supabase } = useTrackingPet();
+  const recordTime = useRecordDateTime();
   const [energy, setEnergy] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -20,20 +23,35 @@ export default function WakeTrackerPage() {
     setEnergy(null);
     setSubmitError(null);
     setSuccess(false);
+    recordTime.resetToNow();
+  };
+
+  useResetOnPetChange(pet?.id, resetForm);
+
+  const handleCheckInNextPet = () => {
+    const nextPet = getNextPet();
+    if (!nextPet) return;
+    selectPet(nextPet.id);
+    resetForm();
   };
 
   const handleSubmit = async () => {
-    if (!pet || !supabase || energy == null) return;
+    if (!pet || !supabase || energy == null || recordTime.validationError) return;
 
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      await saveDailyRecord(supabase, pet.id, {
-        category: 'ROUTINE',
-        sub_category: 'WAKE',
-        value_rating: energy,
-      });
+      await saveDailyRecord(
+        supabase,
+        pet.id,
+        {
+          category: 'ROUTINE',
+          sub_category: 'WAKE',
+          value_rating: energy,
+        },
+        { observedAt: recordTime.toObservedAtIso() },
+      );
       setSuccess(true);
     } catch (err) {
       setSubmitError(getErrorMessage(err));
@@ -61,6 +79,8 @@ export default function WakeTrackerPage() {
           message="起床精神打卡完成！"
           petName={pet.name}
           onRecordAgain={resetForm}
+          nextPet={getNextPet()}
+          onCheckInNextPet={handleCheckInNextPet}
         />
       </TrackPageShell>
     );
@@ -69,6 +89,13 @@ export default function WakeTrackerPage() {
   return (
     <TrackPageShell title="起床精神" icon="🌅" petName={pet.name}>
       <div className="space-y-6 rounded-3xl bg-white p-5 shadow-sm">
+        <RecordTimePicker
+          value={recordTime.dateTimeLocal}
+          onChange={recordTime.setDateTimeLocal}
+          onResetToNow={recordTime.resetToNow}
+          error={recordTime.validationError}
+        />
+
         <MoodEmojiRow
           label="起床時的精神狀態？"
           items={WAKE_ENERGY_LEVELS}
@@ -84,7 +111,7 @@ export default function WakeTrackerPage() {
 
         <TrackSubmitButton
           onClick={() => void handleSubmit()}
-          disabled={energy == null}
+          disabled={energy == null || !!recordTime.validationError}
           loading={isSubmitting}
         />
       </div>

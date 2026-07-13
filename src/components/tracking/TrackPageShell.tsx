@@ -1,4 +1,8 @@
-import { Link } from 'react-router-dom';
+import { useCallback } from 'react';
+import { useActivePet } from '@/context/ActivePetContext';
+import { AnalyticsEvents } from '@/lib/analyticsEvents';
+import { trackEvent } from '@/lib/analytics';
+import TrackPetSwitcher from '@/components/tracking/TrackPetSwitcher';
 
 type TrackPageShellProps = {
   title: string;
@@ -13,25 +17,43 @@ export default function TrackPageShell({
   petName,
   children,
 }: TrackPageShellProps) {
+  const { activePets, activePet, setActivePetId } = useActivePet();
+
+  const handleSelectPet = useCallback(
+    (petId: string) => {
+      if (petId === activePet?.id) return;
+      setActivePetId(petId);
+      trackEvent(AnalyticsEvents.PET_SWITCHED, {
+        pet_id: petId,
+        source: 'track_checkin',
+      });
+    },
+    [activePet?.id, setActivePetId],
+  );
+
+  const displayName = petName ?? activePet?.name;
+
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-[#FAFAFA]">
       <header className="flex items-center gap-3 border-b border-gray-100 bg-white px-4 py-3 shadow-sm">
-        <Link
-          to="/track"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-sm font-bold text-gray-600 hover:bg-gray-200"
-          aria-label="返回打卡首頁"
-        >
-          ←
-        </Link>
         <div className="min-w-0 flex-1">
           <h1 className="text-sm font-bold text-gray-800">
             {icon} {title}
           </h1>
-          {petName && (
-            <p className="text-[10px] font-medium text-green-600">● {petName}</p>
+          {displayName && (
+            <p className="text-[10px] font-medium text-green-600">● {displayName}</p>
           )}
         </div>
       </header>
+
+      {activePet && (
+        <TrackPetSwitcher
+          pets={activePets}
+          activePet={activePet}
+          onSelect={handleSelectPet}
+        />
+      )}
+
       <div className="flex-1 p-4">{children}</div>
     </div>
   );

@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import MoodEmojiRow from '@/components/tracking/MoodEmojiRow';
+import RecordTimePicker from '@/components/tracking/RecordTimePicker';
 import SegmentedControl from '@/components/tracking/SegmentedControl';
 import SubmitSuccessToast from '@/components/tracking/SubmitSuccessToast';
 import TrackPageShell from '@/components/tracking/TrackPageShell';
 import TrackSubmitButton from '@/components/tracking/TrackSubmitButton';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import { MOOD_CONTEXT_TAGS, MOOD_LEVELS } from '@/data/trackingFormOptions';
-import { useTrackingPet } from '@/hooks/useTrackingPet';
+import { useRecordDateTime } from '@/hooks/useRecordDateTime';
+import { useResetOnPetChange, useTrackingPet } from '@/hooks/useTrackingPet';
 import { saveDailyRecord } from '@/lib/tracking/saveDailyRecord';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 
 type ContextId = (typeof MOOD_CONTEXT_TAGS)[number]['id'];
 
 export default function MoodTrackerPage() {
-  const { pet, isLoading, error, supabase } = useTrackingPet();
+  const { pet, selectPet, getNextPet, isLoading, error, supabase } = useTrackingPet();
+  const recordTime = useRecordDateTime();
   const [mood, setMood] = useState<number | null>(null);
   const [context, setContext] = useState<ContextId | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,21 +28,36 @@ export default function MoodTrackerPage() {
     setContext(null);
     setSubmitError(null);
     setSuccess(false);
+    recordTime.resetToNow();
+  };
+
+  useResetOnPetChange(pet?.id, resetForm);
+
+  const handleCheckInNextPet = () => {
+    const nextPet = getNextPet();
+    if (!nextPet) return;
+    selectPet(nextPet.id);
+    resetForm();
   };
 
   const handleSubmit = async () => {
-    if (!pet || !supabase || mood == null || !context) return;
+    if (!pet || !supabase || mood == null || !context || recordTime.validationError) return;
 
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      await saveDailyRecord(supabase, pet.id, {
-        category: 'EMOTION',
-        sub_category: 'MOOD',
-        value_rating: mood,
-        emotion_tag: context,
-      });
+      await saveDailyRecord(
+        supabase,
+        pet.id,
+        {
+          category: 'EMOTION',
+          sub_category: 'MOOD',
+          value_rating: mood,
+          emotion_tag: context,
+        },
+        { observedAt: recordTime.toObservedAtIso() },
+      );
       setSuccess(true);
     } catch (err) {
       setSubmitError(getErrorMessage(err));
@@ -67,6 +85,8 @@ export default function MoodTrackerPage() {
           message="心情紀錄完成！"
           petName={pet.name}
           onRecordAgain={resetForm}
+          nextPet={getNextPet()}
+          onCheckInNextPet={handleCheckInNextPet}
         />
       </TrackPageShell>
     );
@@ -75,6 +95,13 @@ export default function MoodTrackerPage() {
   return (
     <TrackPageShell title="今日心情" icon="😊" petName={pet.name}>
       <div className="space-y-6 rounded-3xl bg-white p-5 shadow-sm">
+        <RecordTimePicker
+          value={recordTime.dateTimeLocal}
+          onChange={recordTime.setDateTimeLocal}
+          onResetToNow={recordTime.resetToNow}
+          error={recordTime.validationError}
+        />
+
         <MoodEmojiRow
           label="整體心情如何？"
           items={MOOD_LEVELS}
@@ -102,7 +129,7 @@ export default function MoodTrackerPage() {
 
         <TrackSubmitButton
           onClick={() => void handleSubmit()}
-          disabled={mood == null || !context}
+          disabled={mood == null || !context || !!recordTime.validationError}
           loading={isSubmitting}
         />
       </div>

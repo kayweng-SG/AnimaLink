@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import AuthPanel from '@/components/AuthPanel';
+import PageTopBar from '@/components/nav/PageTopBar';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import PhoneFrame from '@/layouts/PhoneFrame';
 import { useAuth } from '@/hooks/useAuth';
@@ -45,7 +46,9 @@ export default function LoginPage() {
 
   return (
     <PhoneFrame>
-      <div className="flex h-full flex-1 flex-col overflow-y-auto bg-gradient-to-br from-orange-50 via-amber-50/80 to-white px-6 pb-10 pt-12">
+      <div className="flex h-full flex-1 flex-col overflow-hidden">
+        <PageTopBar />
+        <div className="flex flex-1 flex-col overflow-y-auto bg-gradient-to-br from-orange-50 via-amber-50/80 to-white px-6 pb-10 pt-8">
         <section className="animate-fade-in flex flex-1 flex-col text-center">
           <div className="relative mx-auto mb-6 flex h-24 w-24 items-center justify-center">
             <div
@@ -75,6 +78,7 @@ export default function LoginPage() {
             所有分析結果僅描述寵物本身，不會與飼主性格混淆。
           </p>
         </section>
+        </div>
       </div>
     </PhoneFrame>
   );

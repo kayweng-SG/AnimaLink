@@ -35,8 +35,12 @@ export default function SegmentedControl<T extends string>({
             <button
               key={opt.id}
               type="button"
-              onClick={() => onChange(opt.id)}
-              className={`flex flex-1 items-center justify-center gap-1 rounded-lg border-2 py-2 text-sm font-medium transition-all active:scale-95 ${
+              onClick={() => {
+                if (value !== opt.id) onChange(opt.id);
+              }}
+              className={`flex items-center justify-center gap-1 rounded-lg border-2 py-2 text-sm font-medium transition-all active:scale-95 ${
+                layout === 'grid' ? 'w-full' : 'flex-1'
+              } ${
                 selected
                   ? 'border-orange-500 bg-orange-50 text-orange-800'
                   : 'border-gray-100 bg-gray-50 text-gray-600 hover:border-orange-200'

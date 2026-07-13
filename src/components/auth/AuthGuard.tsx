@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import EmailVerificationGate from '@/components/auth/EmailVerificationGate';
 import { useAuth } from '@/hooks/useAuth';
 import LoadingScreen from '@/components/ui/LoadingScreen';
+import { ActivePetProvider } from '@/context/ActivePetContext';
 
 export default function AuthGuard() {
   const { user, isLoading } = useAuth();
@@ -14,5 +16,13 @@ export default function AuthGuard() {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  return <Outlet />;
+  if (!user.email_confirmed_at && user.email) {
+    return <EmailVerificationGate email={user.email} />;
+  }
+
+  return (
+    <ActivePetProvider>
+      <Outlet />
+    </ActivePetProvider>
+  );
 }

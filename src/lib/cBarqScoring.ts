@@ -19,23 +19,40 @@ export type CBarqDimensionScores = Record<CBarqDimensionKey, number>;
 
 export type CBarqAssessmentResultPayload = {
   framework: 'C-BARQ';
+  version: 2;
   computed_at: string;
+  /** 子量表得分：Likert 0–4 均值映射至 1–10 */
   dimensions: CBarqDimensionScores;
-  /** 資料庫欄位對照（snake_case 縮寫 → 1–10 分） */
+  /** 寫入 assessment_record 的 legacy 七欄 */
   db_columns: Record<string, number>;
   raw: DimensionAccumulator;
+  scoring_question_count: number;
 };
 
+const ALL_DIMENSION_KEYS = [
+  'stranger_directed_aggression',
+  'owner_directed_aggression',
+  'dog_directed_aggression',
+  'dog_rivalry',
+  'stranger_directed_fear',
+  'nonsocial_fear',
+  'dog_fear',
+  'separation_related_problems',
+  'attachment_attention_seeking',
+  'trainability',
+  'chasing',
+  'excitability',
+  'touch_sensitivity',
+  'energy_level',
+] as const satisfies readonly CBarqDimensionKey[];
+
 export function createEmptyAccumulator(): DimensionAccumulator {
-  return {
-    stranger_directed_aggression: { weightedSum: 0, weightTotal: 0 },
-    owner_directed_aggression: { weightedSum: 0, weightTotal: 0 },
-    dog_directed_aggression: { weightedSum: 0, weightTotal: 0 },
-    dog_fear: { weightedSum: 0, weightTotal: 0 },
-    separation_related_problems: { weightedSum: 0, weightTotal: 0 },
-    excitability: { weightedSum: 0, weightTotal: 0 },
-    attachment_attention_seeking: { weightedSum: 0, weightTotal: 0 },
-  };
+  return Object.fromEntries(
+    ALL_DIMENSION_KEYS.map((key) => [
+      key,
+      { weightedSum: 0, weightTotal: 0 },
+    ]),
+  ) as DimensionAccumulator;
 }
 
 function safeAdd(base: number, delta: number): number {
@@ -57,16 +74,19 @@ function clampScore(value: number): number {
 }
 
 /**
- * 將單題回答累加至對應維度（純整數加權，無浮點累積誤差放大）。
+ * 將單題回答累加至對應子量表（C-BARQ 標準：子量表內項目取加權平均）。
  */
 export function applyAnswerToAccumulator(
   accumulator: DimensionAccumulator,
   dimension: CBarqDimensionKey,
   optionValue: number,
   weight: number,
+  reverseScore = false,
 ): DimensionAccumulator {
   const w = Math.max(1, Math.round(weight));
-  const v = clampLikert(optionValue);
+  let v = clampLikert(optionValue);
+  if (reverseScore) v = LIKERT_MAX - v;
+
   const current = accumulator[dimension];
 
   return {
@@ -79,7 +99,7 @@ export function applyAnswerToAccumulator(
 }
 
 /**
- * 將加權平均 Likert (0–4) 線性映射為 1–10 整數分數。
+ * Likert 均值 (0–4) 線性映射為 1–10（對齊 C-BARQ 報告慣例展示）。
  */
 export function scaleDimensionScore(weightedSum: number, weightTotal: number): number {
   if (weightTotal <= 0) return SCORE_MIN;
@@ -96,22 +116,37 @@ export function finalizeCBarqScores(
   const dimensions = {} as CBarqDimensionScores;
   const db_columns: Record<string, number> = {};
 
-  (Object.keys(accumulator) as CBarqDimensionKey[]).forEach((key) => {
+  for (const key of ALL_DIMENSION_KEYS) {
     const { weightedSum, weightTotal } = accumulator[key];
     const score = scaleDimensionScore(weightedSum, weightTotal);
     dimensions[key] = score;
-    db_columns[C_BARQ_DB_COLUMN[key]] = score;
-  });
+
+    const col = C_BARQ_DB_COLUMN[key];
+    if (col) db_columns[col] = score;
+  }
 
   return {
     framework: 'C-BARQ',
+    version: 2,
     computed_at: new Date().toISOString(),
     dimensions,
     db_columns,
     raw: accumulator,
+    scoring_question_count: C_BARQ_SCORING_QUESTIONS.length,
   };
 }
 
 export function getScoringQuestionCount(): number {
   return C_BARQ_SCORING_QUESTIONS.length;
+}
+
+const NEUTRAL_SCORE = 5;
+
+/** 補齊 legacy 七維紀錄至 14 子量表（缺項以常模中位 5 代入）。 */
+export function normalizeCBarqDimensions(
+  partial: Partial<CBarqDimensionScores>,
+): CBarqDimensionScores {
+  return Object.fromEntries(
+    ALL_DIMENSION_KEYS.map((key) => [key, partial[key] ?? NEUTRAL_SCORE]),
+  ) as CBarqDimensionScores;
 }

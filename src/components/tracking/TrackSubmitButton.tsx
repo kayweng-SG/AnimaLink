@@ -3,6 +3,7 @@ type TrackSubmitButtonProps = {
   disabled?: boolean;
   loading?: boolean;
   label?: string;
+  hint?: string;
 };
 
 export default function TrackSubmitButton({
@@ -10,6 +11,7 @@ export default function TrackSubmitButton({
   disabled,
   loading,
   label = '完成打卡',
+  hint,
 }: TrackSubmitButtonProps) {
   return (
     <>
@@ -23,7 +25,7 @@ export default function TrackSubmitButton({
       </button>
       {disabled && !loading && (
         <p className="mt-2 text-center text-[11px] text-gray-400">
-          請完成所有選項後再提交
+          {hint ?? '請完成所有選項後再提交'}
         </p>
       )}
     </>

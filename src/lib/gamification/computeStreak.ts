@@ -56,7 +56,7 @@ export const STREAK_MILESTONE_DAYS = 7;
 
 export function getStreakRewardMessage(streak: number): string | null {
   if (streak >= STREAK_MILESTONE_DAYS) {
-    return '已解鎖：獸醫編寫的進階行為解讀指南（Phase 2 內容即將上線）';
+    return '連續 7 天達成！進階行為解讀指南已解鎖';
   }
   if (streak >= 3) {
     return '連續紀錄養成中！再堅持幾天解鎖進階指南';

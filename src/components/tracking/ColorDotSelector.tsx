@@ -29,7 +29,9 @@ export default function ColorDotSelector({
               type="button"
               title={opt.label}
               aria-label={opt.label}
-              onClick={() => onChange(opt.id)}
+              onClick={() => {
+                if (value !== opt.id) onChange(opt.id);
+              }}
               className={`h-10 w-10 rounded-full shadow-inner transition-all active:scale-95 ${opt.className} ${
                 selected
                   ? 'scale-110 ring-4 ring-orange-400 ring-offset-2'

@@ -1,60 +1,85 @@
 import { useState } from 'react';
-import ColorDotSelector from '@/components/tracking/ColorDotSelector';
-import IconGridSelector from '@/components/tracking/IconGridSelector';
-import SegmentedControl from '@/components/tracking/SegmentedControl';
+import PoopFormFieldsEditor from '@/components/tracking/PoopFormFieldsEditor';
+import RecordTimePicker from '@/components/tracking/RecordTimePicker';
 import SubmitSuccessToast from '@/components/tracking/SubmitSuccessToast';
 import TrackPageShell from '@/components/tracking/TrackPageShell';
 import TrackSubmitButton from '@/components/tracking/TrackSubmitButton';
 import LoadingScreen from '@/components/ui/LoadingScreen';
+import { useRecordDateTime } from '@/hooks/useRecordDateTime';
+import { useResetOnPetChange, useTrackingPet } from '@/hooks/useTrackingPet';
 import {
-  POOP_AMOUNTS,
-  POOP_COLORS,
-  POOP_MOODS,
-  POOP_SHAPES,
-} from '@/data/trackingFormOptions';
-import { useTrackingPet } from '@/hooks/useTrackingPet';
+  EMPTY_POOP_FORM,
+  getPoopMissingFieldLabels,
+  isPoopFormComplete,
+  poopAmountIdToNumeric,
+  type PoopFormFields,
+} from '@/lib/tracking/poopFormState';
 import { saveDailyRecord } from '@/lib/tracking/saveDailyRecord';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 
-type AmountId = (typeof POOP_AMOUNTS)[number]['id'];
-type MoodId = (typeof POOP_MOODS)[number]['id'];
-
 export default function PoopTrackerPage() {
-  const { pet, isLoading, error, supabase } = useTrackingPet();
-  const [shape, setShape] = useState<number | null>(null);
-  const [color, setColor] = useState<string | null>(null);
-  const [amount, setAmount] = useState<AmountId | null>(null);
-  const [mood, setMood] = useState<MoodId | null>(null);
+  const { pet, selectPet, getNextPet, isLoading, error, supabase } = useTrackingPet();
+  const recordTime = useRecordDateTime();
+  const [fields, setFields] = useState<PoopFormFields>(EMPTY_POOP_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  const missingLabels = getPoopMissingFieldLabels(fields);
+  const canSubmit = isPoopFormComplete(fields) && !recordTime.validationError;
+
   const resetForm = () => {
-    setShape(null);
-    setColor(null);
-    setAmount(null);
-    setMood(null);
+    setFields(EMPTY_POOP_FORM);
     setSubmitError(null);
     setSuccess(false);
+    recordTime.resetToNow();
+  };
+
+  useResetOnPetChange(pet?.id, resetForm);
+
+  const handleCheckInNextPet = () => {
+    const nextPet = getNextPet();
+    if (!nextPet) return;
+    selectPet(nextPet.id);
+    resetForm();
+  };
+
+  const handleFieldChange = (patch: Partial<PoopFormFields>) => {
+    setFields((prev) => ({ ...prev, ...patch }));
+    setSubmitError(null);
   };
 
   const handleSubmit = async () => {
-    if (!pet || !supabase || shape == null || !color || !amount || !mood) return;
-
-    const amountValue = POOP_AMOUNTS.find((a) => a.id === amount)?.value ?? 2;
+    if (
+      !pet ||
+      !supabase ||
+      !canSubmit ||
+      fields.shape == null ||
+      !fields.color ||
+      !fields.amount ||
+      !fields.mood ||
+      recordTime.validationError
+    ) {
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      await saveDailyRecord(supabase, pet.id, {
-        category: 'PHYSIO',
-        sub_category: 'POOP',
-        value_rating: shape,
-        value_numeric: amountValue,
-        visual_tag: color,
-        emotion_tag: mood,
-      });
+      await saveDailyRecord(
+        supabase,
+        pet.id,
+        {
+          category: 'PHYSIO',
+          sub_category: 'POOP',
+          value_rating: fields.shape,
+          value_numeric: poopAmountIdToNumeric(fields.amount),
+          visual_tag: fields.color,
+          emotion_tag: fields.mood,
+        },
+        { observedAt: recordTime.toObservedAtIso() },
+      );
       setSuccess(true);
     } catch (err) {
       setSubmitError(getErrorMessage(err));
@@ -82,49 +107,24 @@ export default function PoopTrackerPage() {
           message="便便打卡完成！"
           petName={pet.name}
           onRecordAgain={resetForm}
+          nextPet={getNextPet()}
+          onCheckInNextPet={handleCheckInNextPet}
         />
       </TrackPageShell>
     );
   }
 
-  const canSubmit = shape != null && color != null && amount != null && mood != null;
-
   return (
     <TrackPageShell title="便便打卡" icon="💩" petName={pet.name}>
       <div className="space-y-6 rounded-3xl bg-white p-5 shadow-sm">
-        <IconGridSelector
-          label="1. 形狀是哪一種？"
-          items={POOP_SHAPES}
-          value={shape}
-          onChange={(id) => setShape(Number(id))}
+        <RecordTimePicker
+          value={recordTime.dateTimeLocal}
+          onChange={recordTime.setDateTimeLocal}
+          onResetToNow={recordTime.resetToNow}
+          error={recordTime.validationError}
         />
 
-        <ColorDotSelector
-          label="2. 顏色看起來像？"
-          options={POOP_COLORS}
-          value={color}
-          onChange={setColor}
-        />
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <SegmentedControl
-            label="3. 份量多少？"
-            options={POOP_AMOUNTS.map((a) => ({ id: a.id, label: a.label }))}
-            value={amount}
-            onChange={setAmount}
-          />
-          <SegmentedControl
-            label="4. 排便狀態？"
-            options={POOP_MOODS.map((m) => ({
-              id: m.id,
-              label: m.label,
-              icon: m.icon,
-            }))}
-            value={mood}
-            onChange={setMood}
-            layout="grid"
-          />
-        </div>
+        <PoopFormFieldsEditor fields={fields} onChange={handleFieldChange} />
 
         {submitError && (
           <p role="alert" className="text-center text-xs text-red-600">
@@ -136,6 +136,11 @@ export default function PoopTrackerPage() {
           onClick={() => void handleSubmit()}
           disabled={!canSubmit}
           loading={isSubmitting}
+          hint={
+            missingLabels.length > 0
+              ? `還需選擇：${missingLabels.join('、')}`
+              : undefined
+          }
         />
       </div>
     </TrackPageShell>
