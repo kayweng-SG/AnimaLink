@@ -26,7 +26,7 @@ export default function AuthPanel({ onAuthenticated }: AuthPanelProps) {
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [petName, setPetName] = useState('Mega');
+  const [petName, setPetName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
