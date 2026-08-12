@@ -4,6 +4,11 @@ import { assemblePetContext } from '@/lib/rag/assemblePetContext';
 import { generateRagReply } from '@/lib/rag/generateRagReply';
 import { retrieveKnowledgeCitations } from '@/lib/rag/retrieveKnowledgeCitations';
 import { streamRagReplyToCompletion } from '@/lib/rag/streamRagReply';
+import {
+  formatRedInterceptContent,
+  isTriageConfigured,
+  triageQuery,
+} from '@/lib/triage/triageQuery';
 import type { RagMessageRow } from '@/types/database';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 import { withTimeout } from '@/lib/utils/withTimeout';
@@ -98,6 +103,50 @@ export async function sendRagMessage(
 
     if (userError) throw userError;
     if (!userMsg) throw new Error('訊息送出失敗');
+
+    // Lab Red-Light: RED + intercepted → short-circuit (skip rag-stream).
+    if (isTriageConfigured()) {
+      try {
+        const triage = await withTimeout(
+          triageQuery({
+            question: trimmed,
+            species: 'unknown',
+            client_request_id: userMsg.id,
+          }),
+          REQUEST_TIMEOUT_MS,
+          '急症分流逾時',
+        );
+        const status = (triage.red_light_status ?? '').toUpperCase();
+        if (triage.intercepted && status === 'RED') {
+          const content = formatRedInterceptContent(triage);
+          onStreamChunk?.(content);
+          const { data: assistantMsg, error: assistantError } = await withTimeout(
+            supabase
+              .from('rag_message')
+              .insert({
+                conversation_id: conversationId,
+                role: 'assistant',
+                content,
+                citations: [],
+                locale: 'zh-TW',
+              })
+              .select('*')
+              .single(),
+            REQUEST_TIMEOUT_MS,
+            '生成回覆逾時',
+          );
+          if (assistantError) throw assistantError;
+          if (!assistantMsg) throw new Error('回覆生成失敗');
+          return {
+            userMsg,
+            assistantMsg,
+            streamSource: 'local',
+          };
+        }
+      } catch {
+        // Triage optional: failures fall through to normal RAG.
+      }
+    }
 
     const [context, citations, sessionResult] = await Promise.all([
       assemblePetContext(supabase, pet),
