@@ -405,6 +405,34 @@ export type KnowledgeDocumentRow = {
   species?: string;
 };
 
+/** Anima-RAG-Lab 語料模組：A 急症 / B 行為 / C 育養 */
+export type KnowledgeChunkModule = 'A' | 'B' | 'C';
+
+/**
+ * 語料切塊。RLS 不開放飼主直讀，寫入僅 service_role（Lab 灌料腳本）；
+ * 應用層一律經 match_knowledge_chunks 取回 top-k。
+ */
+export type KnowledgeChunkRow = {
+  id: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  embedding: number[];
+  module: KnowledgeChunkModule;
+  source: string | null;
+  create_date: string | null;
+  update_date: string | null;
+};
+
+/** match_knowledge_chunks 回傳列（不含 embedding） */
+export type KnowledgeChunkMatch = {
+  id: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  module: KnowledgeChunkModule;
+  source: string | null;
+  similarity: number;
+};
+
 export type BenchmarkExternalRow = {
   id: string;
   species: string;
@@ -669,6 +697,12 @@ export type Database = {
         Update: Partial<KnowledgeDocumentRow>;
         Relationships: [];
       };
+      knowledge_chunks: {
+        Row: KnowledgeChunkRow;
+        Insert: Partial<KnowledgeChunkRow>;
+        Update: Partial<KnowledgeChunkRow>;
+        Relationships: [];
+      };
       benchmark_external: {
         Row: BenchmarkExternalRow;
         Insert: Partial<BenchmarkExternalRow>;
@@ -717,6 +751,14 @@ export type Database = {
       get_share_snapshot: {
         Args: { p_token: string; p_accessor_hash?: string | null };
         Returns: Record<string, unknown>;
+      };
+      match_knowledge_chunks: {
+        Args: {
+          query_embedding: number[];
+          match_count?: number;
+          filter_module?: KnowledgeChunkModule | null;
+        };
+        Returns: KnowledgeChunkMatch[];
       };
       list_pet_caregivers: {
         Args: { p_pet_id: string };
