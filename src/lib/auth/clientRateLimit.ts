@@ -1,4 +1,4 @@
-type AuthRateLimitAction = 'login' | 'signup' | 'resend_verify';
+type AuthRateLimitAction = 'login' | 'signup' | 'resend_verify' | 'forgot_password';
 
 type RateLimitConfig = {
   maxAttempts: number;
@@ -9,6 +9,7 @@ const LIMITS: Record<AuthRateLimitAction, RateLimitConfig> = {
   login: { maxAttempts: 8, windowMs: 15 * 60 * 1000 },
   signup: { maxAttempts: 5, windowMs: 60 * 60 * 1000 },
   resend_verify: { maxAttempts: 3, windowMs: 60 * 60 * 1000 },
+  forgot_password: { maxAttempts: 3, windowMs: 60 * 60 * 1000 },
 };
 
 type StoredAttempts = {
@@ -57,8 +58,8 @@ export function assertAuthRateLimit(
   if (attempts.length >= config.maxAttempts) {
     const minutes = Math.ceil(config.windowMs / 60_000);
     throw new Error(
-      action === 'resend_verify'
-        ? `驗證信寄送過於頻繁，請 ${minutes} 分鐘後再試`
+      action === 'resend_verify' || action === 'forgot_password'
+        ? `寄送過於頻繁，請 ${minutes} 分鐘後再試`
         : `操作過於頻繁，請 ${minutes} 分鐘後再試`,
     );
   }

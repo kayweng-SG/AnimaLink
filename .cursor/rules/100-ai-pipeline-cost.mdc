@@ -1,0 +1,27 @@
+---
+description: AI 模型調用策略、Pipeline 非同步架構與 Token 成本優化規範
+globs: "src/lib/rag/**/*,src/lib/assessment/**/*,src/components/StreamingReport.tsx,supabase/functions/**/*"
+alwaysApply: false
+---
+# AI Pipeline & Cost Optimization
+
+## 🚀 Assessment / RAG Pipeline（對齊現況）
+
+### 測驗（C-BARQ → PET-MBTI）
+- **Step 1（必做，傳統邏輯）:** 選擇題計分、`finalizeCBarqScores`、雷達映射、`derivePetMbtiFromCBarq` 一律純 TypeScript；寫入 Supabase 後立刻渲染雷達。
+- **Step 2（可選）:** 僅在有開放式文字時，才用輕量模型做 Structured JSON 標籤；**目前題庫為情境選擇題，PET-MBTI 由規則推導，不經 LLM。**
+- **Step 3（報告文案）:**
+  - **現況：** `StreamingReport` 以 PET-MBTI 矩陣文案做客戶端模擬串流（非即時 LLM）。
+  - **目標：** 旗艦模型經 SSE（`stream: true`）輸出同理心報告；接線前不得讓 LLM 改寫分數。
+
+### RAG 諮詢
+- 遠端：`supabase/functions/rag-stream`（SSE）+ `VITE_RAG_SSE_URL`
+- 降級：`generateRagReply` 本地規則引擎
+- Prompt 須含寵物／飼主邊界防禦句；厚重量表定義應啟用 Prompt Caching
+
+---
+
+## 💰 成本優化與安全機制
+1. **Context Caching：** System Prompt 若含厚重 C-BARQ/MCPQ-R 定義，必須實作官方 Prompt Caching。
+2. **Defensive Prompting：** 所有行為分析 Prompt 必須硬編碼：
+   `"The output assessment type is purely designated for describing the animal's inherent behavioral traits and MUST NOT be used to infer, judge, or criticize the owner's personality or parenting style."`

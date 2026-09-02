@@ -50,9 +50,9 @@ export async function fetchHouseholdPetsBenchmark(
       const comparison = await fetchBenchmarkComparison(
         supabase,
         pet.id,
-        profile?.birth_date ?? pet.birth_date,
+        profile?.birth_date ?? pet.birthDate,
         profile?.current_weight,
-        profile?.breed_name_zh ?? pet.breed_name_zh,
+        profile?.breed_name_zh ?? pet.breedNameZh,
       );
 
       const activity = comparison.metrics.find(

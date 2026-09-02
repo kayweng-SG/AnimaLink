@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import TodayCheckInTimeline from '@/components/tracking/TodayCheckInTimeline';
 import PetAvatar from '@/components/pets/PetAvatar';
 import LoadingScreen from '@/components/ui/LoadingScreen';
@@ -10,6 +10,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { fetchAssessmentHistory } from '@/lib/assessment/fetchAssessmentHistory';
 import { formatAssessmentDate } from '@/lib/assessment/formatAssessmentDate';
 import { fetchBehaviorObservationsForPet } from '@/lib/behavior/saveBehaviorObservation';
+import { AnalyticsEvents } from '@/lib/analyticsEvents';
+import { trackEvent } from '@/lib/analytics';
+import { setStoredActivePetId } from '@/lib/pets/activePetStorage';
+import { reopenPetProfile } from '@/lib/pets/reopenPetProfile';
 import { describePetClosure, formatPetClosedAt } from '@/lib/pets/describePetClosure';
 import { findPetById } from '@/lib/pets/fetchUserPets';
 import { isPetClosed } from '@/lib/pets/petLifecycleTypes';
@@ -20,7 +24,8 @@ import type { DailyBehaviorRecordRow } from '@/types/database';
 
 export default function ClosedPetRecordsPage() {
   const { petId } = useParams<{ petId: string }>();
-  const { pets, isLoading: petsLoading } = useActivePet();
+  const navigate = useNavigate();
+  const { pets, isLoading: petsLoading, reload } = useActivePet();
   const { supabase } = useAuth();
   const pet = petId ? findPetById(pets, petId) : undefined;
 
@@ -28,6 +33,8 @@ export default function ClosedPetRecordsPage() {
   const [records, setRecords] = useState<DailyBehaviorRecordRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isReopening, setIsReopening] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
 
   const loadRecords = useCallback(async () => {
     if (!supabase || !pet || !isPetClosed(pet)) return;
@@ -57,6 +64,28 @@ export default function ClosedPetRecordsPage() {
   useEffect(() => {
     void loadRecords();
   }, [loadRecords]);
+
+  const handleReopen = async () => {
+    if (!supabase || !pet) return;
+    const confirmed = window.confirm(
+      `確定要重新開啟「${pet.name}」的檔案嗎？\n\n重新開啟後將再次出現在首頁，可繼續打卡與測驗。`,
+    );
+    if (!confirmed) return;
+
+    setIsReopening(true);
+    setReopenError(null);
+    try {
+      await reopenPetProfile(supabase, pet.id);
+      setStoredActivePetId(pet.id);
+      await reload();
+      trackEvent(AnalyticsEvents.PET_REOPENED, { pet_id: pet.id, source: 'records_page' });
+      navigate('/', { replace: true });
+    } catch (error) {
+      setReopenError(getErrorMessage(error));
+    } finally {
+      setIsReopening(false);
+    }
+  };
 
   if (petsLoading) return <LoadingScreen />;
 
@@ -109,9 +138,25 @@ export default function ClosedPetRecordsPage() {
                   以下為關閉前累積的打卡與測驗資料（唯讀）
                 </p>
               )}
+              {pet.bindingRole === 'PRIMARY' && (
+                <button
+                  type="button"
+                  onClick={() => void handleReopen()}
+                  disabled={isReopening}
+                  className="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 transition-all hover:border-orange-300 hover:bg-orange-100 disabled:opacity-50"
+                >
+                  {isReopening ? '處理中…' : '重新開啟此寵物'}
+                </button>
+              )}
             </div>
           </div>
         </section>
+
+        {reopenError && (
+          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs text-red-600">
+            {reopenError}
+          </p>
+        )}
 
         {loadError && (
           <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs text-red-600">

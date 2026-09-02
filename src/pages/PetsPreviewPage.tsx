@@ -7,16 +7,16 @@ import PetSelectorCard from '@/components/pets/PetSelectorCarouselCard';
 import type { PetRow } from '@/types/database';
 
 const DEMO_PETS: PetRow[] = [
-  { id: 'pet-1', name: 'Mega', breed_name_zh: '柴犬', bindingRole: 'PRIMARY' },
-  { id: 'pet-2', name: 'Milo', breed_name_zh: '柯基', bindingRole: 'MEMBER' },
-  { id: 'pet-3', name: 'Nana', breed_name_zh: '拉布拉多', bindingRole: 'PRIMARY' },
+  { id: 'pet-1', name: 'Mega', breedNameZh: '柴犬', bindingRole: 'PRIMARY' },
+  { id: 'pet-2', name: 'Milo', breedNameZh: '柯基', bindingRole: 'MEMBER' },
+  { id: 'pet-3', name: 'Nana', breedNameZh: '拉布拉多', bindingRole: 'PRIMARY' },
 ];
 
 function buildPetFromDraft(draft: AddPetFormValues, index: number): PetRow {
   return {
     id: `pet-demo-${Date.now()}-${index}`,
     name: draft.name.trim(),
-    breed_name_zh: draft.breedLabel.trim() || '未設定',
+    breedNameZh: draft.breedLabel.trim() || '未設定',
     bindingRole: 'PRIMARY',
     caregiverTitle: draft.caregiverTitle.trim() || null,
   };

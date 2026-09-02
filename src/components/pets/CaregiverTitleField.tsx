@@ -5,12 +5,14 @@ type CaregiverTitleFieldProps = {
   value: string;
   petName: string;
   onChange: (value: string) => void;
+  required?: boolean;
 };
 
 export default function CaregiverTitleField({
   value,
   petName,
   onChange,
+  required = false,
 }: CaregiverTitleFieldProps) {
   const preview = formatCaregiverTitleLabel(petName, value);
 
@@ -18,9 +20,11 @@ export default function CaregiverTitleField({
     <div>
       <label className="mb-1 block text-xs font-bold text-gray-500">
         主人稱謂
+        {required && <span className="text-red-500"> *</span>}
       </label>
       <p className="mb-2 text-[10px] leading-relaxed text-gray-400">
-        設定你在這隻寵物身邊的角色，例如媽媽、姊姊（選填）
+        設定你在這隻寵物身邊的角色，例如媽媽、姊姊
+        {required ? '' : '（選填）'}
       </p>
       <div className="flex flex-wrap gap-1.5">
         {CAREGIVER_TITLE_PRESETS.map((preset) => {
@@ -43,6 +47,7 @@ export default function CaregiverTitleField({
       </div>
       <input
         type="text"
+        required={required}
         maxLength={8}
         value={value}
         onChange={(e) => onChange(e.target.value)}

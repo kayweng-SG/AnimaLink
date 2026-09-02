@@ -153,7 +153,7 @@ export default function AssessmentUI({ onExitHome }: AssessmentUIProps) {
     setPetRow(activePet);
     setMega({
       name: activePet.name,
-      breed: activePet.breed_name_zh?.trim() || '品種未設定',
+      breed: activePet.breedNameZh?.trim() || '品種未設定',
     });
     setLoadStatus('ready');
   }, [supabase, user, activePet, petsLoading, petsError]);

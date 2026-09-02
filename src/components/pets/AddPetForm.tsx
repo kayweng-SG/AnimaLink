@@ -1,6 +1,9 @@
 import { FormEvent, useState } from 'react';
 import BreedCombobox from '@/components/pets/BreedCombobox';
 import CaregiverTitleField from '@/components/pets/CaregiverTitleField';
+import WeightKgField, {
+  DEFAULT_WEIGHT_KG,
+} from '@/components/pets/WeightKgField';
 import type { BreedOptionId } from '@/data/breedOptions';
 import type { PetProfileUpdateInput } from '@/lib/petProfile/petProfileService';
 import { validatePetProfileInput } from '@/lib/petProfile/petProfileService';
@@ -21,7 +24,7 @@ const EMPTY_FORM: AddPetFormValues = {
   breedId: '',
   breedLabel: '',
   birthDate: '',
-  currentWeight: '',
+  currentWeight: DEFAULT_WEIGHT_KG,
   gender: '',
   isNeutered: false,
   caregiverTitle: '',
@@ -99,7 +102,7 @@ export default function AddPetForm({
 
       <div>
         <label className="mb-1 block text-xs font-bold text-gray-500">
-          寵物名字
+          寵物名字 <span className="text-red-500">*</span>
         </label>
         <input
           type="text"
@@ -113,7 +116,9 @@ export default function AddPetForm({
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-bold text-gray-500">品種</label>
+        <label className="mb-1 block text-xs font-bold text-gray-500">
+          品種 <span className="text-red-500">*</span>
+        </label>
         <BreedCombobox
           breedId={form.breedId}
           breedLabel={form.breedLabel}
@@ -126,42 +131,36 @@ export default function AddPetForm({
       <CaregiverTitleField
         value={form.caregiverTitle}
         petName={form.name}
+        required
         onChange={(caregiverTitle) => setForm({ ...form, caregiverTitle })}
       />
 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="mb-1 block text-xs font-bold text-gray-500">
-            出生日期
+            出生日期 <span className="text-red-500">*</span>
           </label>
           <input
             type="date"
+            required
             value={form.birthDate}
             onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
             className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-bold text-gray-500">
-            體重（kg）
-          </label>
-          <input
-            type="number"
-            required
-            min={0.1}
-            max={200}
-            step={0.1}
+          <WeightKgField
             value={form.currentWeight}
-            onChange={(e) =>
-              setForm({ ...form, currentWeight: e.target.value })
-            }
-            className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+            onChange={(currentWeight) => setForm({ ...form, currentWeight })}
+            required
           />
         </div>
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-bold text-gray-500">性別</label>
+        <label className="mb-1 block text-xs font-bold text-gray-500">
+          性別 <span className="text-red-500">*</span>
+        </label>
         <div className="flex gap-2">
           {(['MALE', 'FEMALE'] as const).map((g) => (
             <button

@@ -1,0 +1,19 @@
+---
+description: 前端 UI/UX 設計系統與 Vite/React 元件目錄規範
+globs: "src/pages/**/*,src/components/**/*,src/layouts/**/*"
+alwaysApply: false
+---
+# Frontend UI/UX & Component Conventions
+
+## 📂 Directory Structure
+- `src/components/ui/`：通用原子組件（按鈕、骨架屏、Loading）。
+- `src/components/*/`：具備 AnimaLink 業務邏輯的模組組件（如 `pets/`、`assessment/`、`dashboard/`）。
+- `src/pages/`：路由頁面（配合 React Router）。
+
+---
+
+## 🎨 Look & Feel Guidelines
+- **視覺風格：** 簡約 (Minimalist) + 明快 (Bright) + 溫暖科技感。
+- **長表單減壓：** 針對 C-BARQ / PET-MBTI 測驗，採用 Step-by-step 引導或卡片式滑動，並搭配進度條。
+- **動畫與提示：** 圖表與數據面板需支援平滑渲染與 Hover 詳細提示。
+- **骨架屏：** 數據加載或 AI 分析過程中顯示骨架屏，禁止無回應白屏。

@@ -80,9 +80,9 @@ export default function BenchmarkPage() {
         .single();
 
       const birthDate =
-        profileResult.data?.birth_date ?? activePet.birth_date;
+        profileResult.data?.birth_date ?? activePet.birthDate;
       const breedNameZh =
-        profileResult.data?.breed_name_zh ?? activePet.breed_name_zh;
+        profileResult.data?.breed_name_zh ?? activePet.breedNameZh;
 
       const comparisonResult = await fetchBenchmarkComparison(
         supabase,

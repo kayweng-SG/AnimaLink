@@ -1,0 +1,19 @@
+---
+description: Supabase 後端、RLS 權限隔離、資料庫命名與 Realtime 規範
+globs: "src/lib/**/*,supabase/**/*,src/types/database.ts"
+alwaysApply: false
+---
+# Supabase & Database Architecture
+
+## 🛡️ Security & Row Level Security (RLS)
+1. **啟用 RLS：** 所有 PostgreSQL 資料表必須開啟 RLS。
+2. **Auth 隔離：** 讀寫依賴 Supabase Auth，驗證 `user_id` 或 `pet_user_binding` 歸屬。
+3. **多飼主協同：** 讀寫寵物資料前，RLS 需確認 `pet_user_binding` 權限。
+
+---
+
+## 🗄️ Naming & Mapping Conventions
+- **Database (PostgreSQL)：** 欄位一律 `snake_case`（如 `birth_date`, `breed_name_zh`）。
+- **Code (TypeScript 應用層)：** 變數／DTO 一律 `camelCase`（如 `birthDate`, `breedNameZh`）。
+- **Data Mapper：** 在 `src/lib/**` 資料存取層完成 `snake_case` ↔ `camelCase`；禁止 UI 直接依賴 DB 欄位名。
+- **Row 型別：** `*Row` 可保留 snake_case 對齊 Schema；`PetRow` 等應用模型必須 camelCase。

@@ -14,7 +14,7 @@ export type PetSelectorCarouselCardProps = {
 };
 
 function breedLabel(pet: PetRow): string {
-  return pet.breed_name_zh?.trim() || '品種未設定';
+  return pet.breedNameZh?.trim() || '品種未設定';
 }
 
 function CarouselArrowButton({

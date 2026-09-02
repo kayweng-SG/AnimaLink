@@ -42,7 +42,9 @@ function rowToForm(row: PetProfileRow): PetProfileForm {
     breedLabel: breedLabel || '未設定',
     birthDate: row.birth_date ?? '',
     currentWeight:
-      row.current_weight != null ? String(row.current_weight) : '',
+      row.current_weight != null && Number(row.current_weight) > 0
+        ? String(row.current_weight)
+        : '5',
     gender: (row.gender as PetProfileForm['gender']) ?? '',
     isNeutered: row.is_neutered ?? false,
     caregiverTitle: '',
@@ -105,14 +107,17 @@ export function validatePetProfileInput(input: PetProfileUpdateInput): string | 
   if (trimmed.length > 50) return '寵物名字不可超過 50 字';
   if (!input.breedLabel.trim() && !input.breedId) return '請選擇或輸入品種';
   if (input.breedLabel.trim().length > 50) return '品種名稱不可超過 50 字';
-  if (input.currentWeight <= 0) return '體重必須大於 0';
+  if (!input.birthDate.trim()) return '請選擇出生日期';
+  const birth = new Date(input.birthDate);
+  if (Number.isNaN(birth.getTime())) return '出生日期格式不正確';
+  if (birth > new Date()) return '出生日期不可晚於今天';
+  if (!Number.isFinite(input.currentWeight) || input.currentWeight < 0.5) {
+    return '請填寫體重（至少 0.5 kg）';
+  }
   if (input.currentWeight > 200) return '請輸入合理的體重（kg）';
   if (!input.gender) return '請選擇性別';
-  if (input.birthDate) {
-    const birth = new Date(input.birthDate);
-    if (Number.isNaN(birth.getTime())) return '出生日期格式不正確';
-    if (birth > new Date()) return '出生日期不可晚於今天';
-  }
+  const title = input.caregiverTitle?.trim() ?? '';
+  if (!title) return '請選擇或填寫主人稱謂';
   const titleError = validateCaregiverTitle(input.caregiverTitle);
   if (titleError) return titleError;
   return null;

@@ -72,7 +72,9 @@ Dashboard → **Authentication** → **Providers** → **Email**：保持啟用�
 |------|-----|
 | Site URL | `https://你的-app.vercel.app` |
 | Redirect URLs | `https://你的-app.vercel.app/login` |
+| | `https://你的-app.vercel.app/reset-password` |
 | | `http://localhost:5173/login` |
+| | `http://localhost:5173/reset-password` |
 
 **Email Templates**：可維持預設；測試階段可在 **Users** 手動 Confirm email。
 

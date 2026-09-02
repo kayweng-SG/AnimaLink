@@ -22,7 +22,9 @@ function rowToForm(row: PetProfileRow): PetProfileForm {
     breedLabel: row.breed_name_zh ?? '未設定',
     birthDate: row.birth_date ?? '',
     currentWeight:
-      row.current_weight != null ? String(row.current_weight) : '',
+      row.current_weight != null && Number(row.current_weight) > 0
+        ? String(row.current_weight)
+        : '5',
     gender: (row.gender as PetProfileForm['gender']) ?? '',
     isNeutered: row.is_neutered ?? false,
     caregiverTitle: '',

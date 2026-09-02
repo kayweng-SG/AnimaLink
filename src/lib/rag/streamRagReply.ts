@@ -102,8 +102,13 @@ async function* streamRemoteRagReply(
   if (!response.ok) {
     let detail = `RAG 串流服務回應異常（${response.status}）`;
     try {
-      const json = (await response.json()) as { message?: string };
-      if (json.message) detail = json.message;
+      const json = (await response.json()) as {
+        message?: string;
+        error?: { message?: string };
+        success?: boolean;
+      };
+      detail =
+        json.error?.message ?? json.message ?? detail;
     } catch {
       // ignore non-json error body
     }

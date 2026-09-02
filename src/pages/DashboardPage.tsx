@@ -108,7 +108,7 @@ export default function DashboardPage() {
               activePet.id,
               profileResult.data?.birth_date,
               profileResult.data?.current_weight,
-              profileResult.data?.breed_name_zh ?? activePet.breed_name_zh,
+              profileResult.data?.breed_name_zh ?? activePet.breedNameZh,
             );
             setBenchmark(comparison);
           } catch {

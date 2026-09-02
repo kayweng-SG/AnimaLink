@@ -44,12 +44,16 @@ export function getSupabaseClientOrThrow(): SupabaseClient<Database> {
 }
 
 export function isSupabaseClientConfigured(): boolean {
-  return Boolean(
-    supabaseUrl &&
-      supabaseAnonKey &&
-      !supabaseUrl.includes('your-project') &&
-      supabaseAnonKey !== 'your-anon-key',
-  );
+  if (!supabaseUrl || !supabaseAnonKey) return false;
+  if (supabaseUrl.includes('your-project') || supabaseAnonKey === 'your-anon-key') {
+    return false;
+  }
+  try {
+    const parsed = new URL(supabaseUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export type { SupabaseClient };

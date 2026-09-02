@@ -3,6 +3,7 @@ import {
   formatCountryRegionLabel,
   isValidCountryCode,
   normalizeStoredCountry,
+  searchCountries,
 } from '@/data/countries';
 import {
   validatePasswordChangeInput,
@@ -10,7 +11,7 @@ import {
 } from '@/lib/userProfile/userProfileService';
 
 describe('validateUserProfileInput', () => {
-  it('允許空白暱稱與地址', () => {
+  it('允許空白暱稱與地址（非完整必填模式）', () => {
     expect(
       validateUserProfileInput({
         nickname: '',
@@ -18,6 +19,27 @@ describe('validateUserProfileInput', () => {
         addressRegion: '',
       }),
     ).toBeNull();
+  });
+
+  it('完整必填模式下拒絕空白暱稱／國家／地域', () => {
+    expect(
+      validateUserProfileInput(
+        { nickname: '', addressCountry: 'TW', addressRegion: '台北市' },
+        { requireComplete: true },
+      ),
+    ).toBe('請填寫暱稱');
+    expect(
+      validateUserProfileInput(
+        { nickname: '阿明', addressCountry: '', addressRegion: '台北市' },
+        { requireComplete: true },
+      ),
+    ).toBe('請選擇國家');
+    expect(
+      validateUserProfileInput(
+        { nickname: '阿明', addressCountry: 'TW', addressRegion: '' },
+        { requireComplete: true },
+      ),
+    ).toBe('請填寫地域');
   });
 
   it('拒絕過長暱稱', () => {
@@ -51,6 +73,18 @@ describe('validateUserProfileInput', () => {
         addressRegion: 'Test',
       }),
     ).toBe('請選擇有效的國家');
+  });
+});
+
+describe('searchCountries', () => {
+  it('matches partial Chinese label', () => {
+    const results = searchCountries('台');
+    expect(results.some((item) => item.code === 'TW')).toBe(true);
+  });
+
+  it('matches country code', () => {
+    const results = searchCountries('jp');
+    expect(results[0]?.code).toBe('JP');
   });
 });
 

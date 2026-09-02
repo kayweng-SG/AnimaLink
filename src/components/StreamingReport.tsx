@@ -27,9 +27,14 @@ type SectionProgress = {
 };
 
 /**
- * AI 串流報告區塊。
- * 靜態掛載時不呼叫任何 AI API；僅在 isActive === true 時啟動。
- * MVP：以 PET-MBTI 矩陣文案串流呈現；正式環境將改為 SSE 連線至後端 LLM 端點。
+ * 測驗報告串流區塊（客戶端打字機效果）。
+ *
+ * ## Pipeline 對齊說明（100-ai-pipeline-cost）
+ * - **Step 1 分數：** 由 `finalizeCBarqScores` / `derivePetMbtiFromCBarq` 等純 TS 完成，本元件不參與計分。
+ * - **Step 2 標籤：** 目前 PET-MBTI 由規則推導，不經 LLM。
+ * - **Step 3 文案（現況）：** `isActive` 後以矩陣／規則文案（`sections` / `streamingText`）做**本地模擬串流**，
+ *   **不呼叫** LLM API，也不改寫資料庫分數。
+ * - **Step 3 目標：** 未來改接 Edge SSE（`stream: true`）旗艦模型；接線前保持本 mock，避免 Token 成本與分數污染。
  */
 export default function StreamingReport({
   petName,

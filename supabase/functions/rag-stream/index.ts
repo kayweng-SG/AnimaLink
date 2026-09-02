@@ -39,6 +39,14 @@ function jsonError(message: string, status: number, debug?: string): Response {
   const exposeDebug = Deno.env.get('RAG_DEBUG') === 'true';
   return new Response(
     JSON.stringify({
+      success: false,
+      data: null,
+      error: {
+        code: status,
+        message,
+        debug: exposeDebug ? (debug ?? null) : null,
+      },
+      // 相容舊客戶端
       status: 'error',
       code: status,
       message,

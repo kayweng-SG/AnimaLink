@@ -90,6 +90,43 @@ export function isValidCountryCode(code: string): boolean {
   return COUNTRY_BY_CODE.has(code as CountryCode);
 }
 
+export type CountryOption = (typeof COUNTRY_OPTIONS)[number];
+
+/**
+ * 依輸入字串搜尋國家（繁中名稱或部分代碼）。
+ */
+export function searchCountries(query: string, limit = 12): CountryOption[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [...COUNTRY_OPTIONS].slice(0, limit);
+
+  const scored = COUNTRY_OPTIONS.map((item) => {
+    const label = item.label.toLowerCase();
+    const code = item.code.toLowerCase();
+    let score = 0;
+    if (label === trimmed || code === trimmed) score = 100;
+    else if (label.startsWith(trimmed) || code.startsWith(trimmed)) score = 80;
+    else if (label.includes(trimmed) || code.includes(trimmed)) score = 50;
+    return { item, score };
+  })
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label, 'zh-Hant'));
+
+  return scored.slice(0, limit).map((row) => row.item);
+}
+
+export function resolveCountryFromInput(query: string): CountryOption | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  const exactCode = COUNTRY_OPTIONS.find(
+    (item) => item.code.toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (exactCode) return exactCode;
+  const exactLabel = COUNTRY_OPTIONS.find((item) => item.label === trimmed);
+  if (exactLabel) return exactLabel;
+  const matches = searchCountries(trimmed, 1);
+  return matches[0] ?? null;
+}
+
 /** 將 DB 舊欄位（縣市代碼或國家代碼）正規化為 ISO 國家代碼 */
 export function normalizeStoredCountry(value: string): string {
   const trimmed = value.trim();

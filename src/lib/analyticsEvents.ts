@@ -2,6 +2,8 @@
 export const AnalyticsEvents = {
   AUTH_SIGNUP_COMPLETED: 'auth_signup_completed',
   AUTH_LOGIN_COMPLETED: 'auth_login_completed',
+  AUTH_PASSWORD_RESET_REQUESTED: 'auth_password_reset_requested',
+  AUTH_PASSWORD_RESET_COMPLETED: 'auth_password_reset_completed',
   DASHBOARD_VIEWED: 'dashboard_viewed',
   ASSESSMENT_STARTED: 'assessment_started',
   ASSESSMENT_COMPLETED: 'assessment_completed',
@@ -46,6 +48,7 @@ export const AnalyticsEvents = {
   PET_PRIMARY_TRANSFERRED: 'pet_primary_transferred',
   PET_ARCHIVED: 'pet_archived',
   PET_CLOSED: 'pet_closed',
+  PET_REOPENED: 'pet_reopened',
 } as const;
 
 export type AnalyticsEventName =

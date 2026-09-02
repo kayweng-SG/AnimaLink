@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import { logger } from '@/lib/logger';
 import {
   fetchUserPets,
   resolveActivePet,
@@ -16,8 +17,8 @@ function mapPetProfileToPetRow(
   return {
     id: row.id,
     name: row.name,
-    breed_name_zh: row.breed_name_zh,
-    primary_user_id: row.user_id,
+    breedNameZh: row.breed_name_zh,
+    primaryUserId: row.user_id,
   };
 }
 
@@ -29,20 +30,25 @@ export async function fetchActivePet(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<PetRow> {
-  const pets = await fetchUserPets(supabase, userId);
+  try {
+    const pets = await fetchUserPets(supabase, userId);
 
-  if (pets.length === 0) {
-    throw new Error('您的帳號尚未綁定任何寵物，請至註冊或寵物檔案新增。');
+    if (pets.length === 0) {
+      throw new Error('您的帳號尚未綁定任何寵物，請至註冊或寵物檔案新增。');
+    }
+
+    const storedId = getStoredActivePetId();
+    const fromStorage = resolveActivePet(pets, storedId);
+    if (fromStorage) return fromStorage;
+
+    const mega = pets.find((p) => p.name === MEGA_PET_NAME);
+    if (mega) return mega;
+
+    return pets[0];
+  } catch (error) {
+    logger.error('fetchActivePet failed', error, { userId });
+    throw new Error(getErrorMessage(error, '無法載入作用中寵物'));
   }
-
-  const storedId = getStoredActivePetId();
-  const fromStorage = resolveActivePet(pets, storedId);
-  if (fromStorage) return fromStorage;
-
-  const mega = pets.find((p) => p.name === MEGA_PET_NAME);
-  if (mega) return mega;
-
-  return pets[0];
 }
 
 /**
@@ -52,26 +58,31 @@ export async function fetchMegaPet(
   supabase: SupabaseClient<Database>,
   ownerId?: string | null,
 ): Promise<PetRow> {
-  if (ownerId) {
-    return fetchActivePet(supabase, ownerId);
+  try {
+    if (ownerId) {
+      return fetchActivePet(supabase, ownerId);
+    }
+
+    const { data: profileRows, error: profileError } = await supabase
+      .from('pet_profile')
+      .select('id, user_id, name, breed_name_zh')
+      .eq('name', MEGA_PET_NAME)
+      .limit(1);
+
+    if (profileError) {
+      throw new Error(`無法讀取基準案例：${profileError.message}`);
+    }
+
+    const profilePet = profileRows?.[0];
+    if (!profilePet) {
+      throw new Error(
+        `找不到名為「${MEGA_PET_NAME}」的寵物。請在 Supabase 建立基準測試資料。`,
+      );
+    }
+
+    return mapPetProfileToPetRow(profilePet);
+  } catch (error) {
+    logger.error('fetchMegaPet failed', error, { ownerId });
+    throw new Error(getErrorMessage(error, '無法載入基準寵物 Mega'));
   }
-
-  const { data: profileRows, error: profileError } = await supabase
-    .from('pet_profile')
-    .select('id, user_id, name, breed_name_zh')
-    .eq('name', MEGA_PET_NAME)
-    .limit(1);
-
-  if (profileError) {
-    throw new Error(`無法讀取基準案例：${profileError.message}`);
-  }
-
-  const profilePet = profileRows?.[0];
-  if (!profilePet) {
-    throw new Error(
-      `找不到名為「${MEGA_PET_NAME}」的寵物。請在 Supabase 建立基準測試資料。`,
-    );
-  }
-
-  return mapPetProfileToPetRow(profilePet);
 }

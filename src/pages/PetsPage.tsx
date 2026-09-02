@@ -9,8 +9,10 @@ import { useActivePet } from '@/context/ActivePetContext';
 import { useAuth } from '@/hooks/useAuth';
 import { AnalyticsEvents } from '@/lib/analyticsEvents';
 import { trackEvent } from '@/lib/analytics';
+import { setStoredActivePetId } from '@/lib/pets/activePetStorage';
 import { closePetProfile } from '@/lib/pets/closePetProfile';
 import { createPetProfile } from '@/lib/pets/createPetProfile';
+import { reopenPetProfile } from '@/lib/pets/reopenPetProfile';
 import type { PetCloseReason } from '@/lib/pets/petLifecycleTypes';
 import { unbindPetFromUser } from '@/lib/pets/unbindPetFromUser';
 import type { PetProfileUpdateInput } from '@/lib/petProfile/petProfileService';
@@ -90,6 +92,33 @@ export default function PetsPage() {
       }
     },
     [supabase, user, reload],
+  );
+
+  const handleReopen = useCallback(
+    async (pet: PetRow) => {
+      if (!supabase) return;
+      const confirmed = window.confirm(
+        `確定要重新開啟「${pet.name}」的檔案嗎？\n\n重新開啟後將再次出現在首頁，可繼續打卡與測驗。`,
+      );
+      if (!confirmed) return;
+
+      setBusyPetId(pet.id);
+      setActionError(null);
+      setActionSuccess(null);
+
+      try {
+        const result = await reopenPetProfile(supabase, pet.id);
+        setStoredActivePetId(pet.id);
+        await reload();
+        setActionSuccess(result.message);
+        trackEvent(AnalyticsEvents.PET_REOPENED, { pet_id: pet.id });
+      } catch (err) {
+        setActionError(getErrorMessage(err));
+      } finally {
+        setBusyPetId(null);
+      }
+    },
+    [supabase, reload],
   );
 
   const handleConfirmClose = useCallback(
@@ -188,7 +217,7 @@ export default function PetsPage() {
         <section className={`space-y-3 ${activePets.length > 0 ? 'mt-8' : ''}`}>
           <h2 className="text-xs font-bold text-gray-500">已關閉</h2>
           <p className="text-[10px] text-gray-400">
-            已關閉的寵物不會出現在首頁，但仍可查看歷史紀錄
+            已關閉的寵物不會出現在首頁，但仍可查看歷史紀錄；主要飼主可重新開啟
           </p>
           {closedPets.map((pet) => (
             <PetListCard
@@ -197,6 +226,8 @@ export default function PetsPage() {
               isActive={false}
               onSelect={() => {}}
               onViewRecords={() => navigate(`/pets/${pet.id}/records`)}
+              onReopenPet={() => void handleReopen(pet)}
+              actionBusy={busyPetId === pet.id}
             />
           ))}
         </section>

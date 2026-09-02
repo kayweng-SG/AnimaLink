@@ -50,7 +50,7 @@ describe('clientRateLimit', () => {
       recordAuthAttempt('resend_verify', email);
     }
     expect(() => assertAuthRateLimit('resend_verify', email)).toThrow(
-      '驗證信寄送過於頻繁',
+      '寄送過於頻繁',
     );
   });
 

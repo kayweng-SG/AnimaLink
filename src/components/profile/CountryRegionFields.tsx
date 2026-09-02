@@ -1,4 +1,4 @@
-import { COUNTRY_OPTIONS } from '@/data/countries';
+import CountryCombobox from '@/components/profile/CountryCombobox';
 
 type CountryRegionFieldsProps = {
   countryCode: string;
@@ -6,6 +6,7 @@ type CountryRegionFieldsProps = {
   onCountryChange: (countryCode: string) => void;
   onRegionChange: (region: string) => void;
   disabled?: boolean;
+  required?: boolean;
 };
 
 export default function CountryRegionFields({
@@ -14,6 +15,7 @@ export default function CountryRegionFields({
   onCountryChange,
   onRegionChange,
   disabled = false,
+  required = false,
 }: CountryRegionFieldsProps) {
   return (
     <div className="space-y-3">
@@ -22,39 +24,32 @@ export default function CountryRegionFields({
           htmlFor="profile-country"
           className="mb-1 block text-xs font-bold text-gray-500"
         >
-          國家（選填）
+          國家{required ? '' : '（選填）'}
+          {required && <span className="text-red-500"> *</span>}
         </label>
-        <select
-          id="profile-country"
-          name="country"
-          value={countryCode}
-          disabled={disabled}
-          onChange={(e) => {
-            const next = e.currentTarget.value;
+        <CountryCombobox
+          countryCode={countryCode}
+          onChange={(next) => {
             if (next !== countryCode) onRegionChange('');
             onCountryChange(next);
           }}
-          className="w-full appearance-none rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500 disabled:opacity-50"
-        >
-          <option value="">不填寫</option>
-          {COUNTRY_OPTIONS.map((item) => (
-            <option key={item.code} value={item.code}>
-              {item.label}
-            </option>
-          ))}
-        </select>
+          disabled={disabled}
+          required={required}
+        />
       </div>
       <div>
         <label
           htmlFor="profile-region"
           className="mb-1 block text-xs font-bold text-gray-500"
         >
-          地域（選填）
+          地域{required ? '' : '（選填）'}
+          {required && <span className="text-red-500"> *</span>}
         </label>
         <input
           id="profile-region"
           name="region"
           type="text"
+          required={required}
           maxLength={50}
           value={region}
           disabled={disabled || !countryCode}

@@ -38,10 +38,12 @@ describe('pet management', () => {
       currentWeight: '12.5',
       gender: 'MALE',
       isNeutered: true,
+      caregiverTitle: '媽媽',
     });
     expect(input.name).toBe('Mega');
     expect(input.currentWeight).toBe(12.5);
     expect(input.gender).toBe('MALE');
+    expect(input.caregiverTitle).toBe('媽媽');
   });
 
   it('evaluateUnbindPetFromAccount blocks primary with co-parents', () => {

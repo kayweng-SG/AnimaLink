@@ -1,0 +1,31 @@
+---
+description: 資安防禦、環境變數、統一 Error Handling、API 格式與測試要求
+globs: "src/**/*,supabase/functions/**/*"
+alwaysApply: false
+---
+# Security, Error Handling & Quality Expectations
+
+## 🔑 Environment Variables & Security
+1. **嚴禁硬編碼：** API Keys、Service Role Keys、DB Connection Strings 禁止寫死。
+2. **環境變數分離：** 前端僅 `VITE_*`；Service Role / `OPENAI_API_KEY` 僅 Edge Secrets。
+
+---
+
+## 🛡️ Exception Handling & Standardized Response
+- **強制 try-catch：** 所有 Async 資料存取、Edge Handlers 必須包裹 `try-catch`。
+- **統一 Log：** 使用 `src/lib/logger.ts`；正式環境禁止 raw `console.log` 當錯誤紀錄。
+- **統一 API Response 格式**（HTTP / Edge / 前端服務層）：
+
+```typescript
+type ApiResponse<T> = {
+  success: boolean;
+  data: T | null;
+  error: {
+    code: string | number;
+    message: string; // 繁體中文、使用者友善
+    debug?: string | null; // 僅 DEV
+  } | null;
+};
+```
+
+- 定義位置：`src/types/api.ts`。RPC 內部 `{ status: 'ok'|'error' }` 可於 mapper 轉成 `ApiResponse`。

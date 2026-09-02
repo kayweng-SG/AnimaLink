@@ -6,6 +6,7 @@ import UserProfileCard from '@/components/profile/UserProfileCard';
 import CaregiverTitleField from '@/components/pets/CaregiverTitleField';
 import PetAvatarUploadField from '@/components/pets/PetAvatarUploadField';
 import BreedCombobox from '@/components/pets/BreedCombobox';
+import WeightKgField from '@/components/pets/WeightKgField';
 import NoPetOnboarding from '@/components/pets/NoPetOnboarding';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import CoParentingCard from '@/components/pets/CoParentingCard';
@@ -291,21 +292,13 @@ export default function ProfilePage() {
             onChange={(caregiverTitle) => setForm({ ...form, caregiverTitle })}
           />
 
-          <div>
-            <label className="mb-1 block text-xs font-bold text-gray-500">
-              目前體重（kg）
-            </label>
-            <input
-              type="number"
-              required
-              min={0.1}
-              max={200}
-              step={0.1}
-              value={form.currentWeight}
-              onChange={(e) => setForm({ ...form, currentWeight: e.target.value })}
-              className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500"
-            />
-          </div>
+          <WeightKgField
+            id="profile-pet-weight-kg"
+            label="目前體重（kg）"
+            value={form.currentWeight}
+            onChange={(currentWeight) => setForm({ ...form, currentWeight })}
+            required
+          />
 
           <div>
             <label className="mb-1 block text-xs font-bold text-gray-500">性別</label>

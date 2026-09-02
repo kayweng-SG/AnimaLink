@@ -55,20 +55,43 @@ export async function fetchUserProfileForm(
   }
 }
 
+export type UserProfileValidationOptions = {
+  /** 註冊／完整檔案：暱稱、國家、地域皆必填 */
+  requireComplete?: boolean;
+};
+
 export function validateUserProfileInput(
   input: UserProfileUpdateInput,
+  options: UserProfileValidationOptions = {},
 ): string | null {
-  if (input.nickname !== undefined) {
-    const trimmed = input.nickname.trim();
-    if (trimmed.length > 30) return '暱稱最多 30 字';
+  const requireComplete = options.requireComplete === true;
+  const nickname =
+    input.nickname !== undefined ? input.nickname.trim() : undefined;
+  const country =
+    input.addressCountry !== undefined
+      ? input.addressCountry.trim()
+      : undefined;
+  const region =
+    input.addressRegion !== undefined ? input.addressRegion.trim() : undefined;
+
+  if (nickname !== undefined) {
+    if (requireComplete && !nickname) return '請填寫暱稱';
+    if (nickname.length > 30) return '暱稱最多 30 字';
   }
 
-  const country = input.addressCountry?.trim() ?? '';
-  const region = input.addressRegion?.trim() ?? '';
+  if (requireComplete) {
+    if (country !== undefined && !country) return '請選擇國家';
+    if (region !== undefined && !region) return '請填寫地域';
+  }
 
-  if (region && !country) return '請先選擇國家';
-  if (country && !isValidCountryCode(country)) return '請選擇有效的國家';
-  if (region.length > 50) return '地域最多 50 字';
+  const resolvedCountry = country ?? '';
+  const resolvedRegion = region ?? '';
+
+  if (resolvedRegion && !resolvedCountry) return '請先選擇國家';
+  if (resolvedCountry && !isValidCountryCode(resolvedCountry)) {
+    return '請選擇有效的國家';
+  }
+  if (resolvedRegion.length > 50) return '地域最多 50 字';
 
   return null;
 }
@@ -136,6 +159,68 @@ export async function resendSignupVerificationEmail(
     if (error) throw error;
   } catch (error) {
     throw new Error(getErrorMessage(error, '無法寄送驗證信，請稍後再試'));
+  }
+}
+
+export async function requestPasswordResetEmail(
+  supabase: SupabaseClient<Database>,
+  email: string,
+  redirectTo?: string,
+  captchaToken?: string | null,
+): Promise<void> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) throw new Error('請輸入電子郵件');
+
+  try {
+    const options: {
+      redirectTo: string;
+      captchaToken?: string;
+    } = {
+      redirectTo: redirectTo ?? `${window.location.origin}/reset-password`,
+    };
+    if (captchaToken?.trim()) {
+      options.captchaToken = captchaToken.trim();
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      normalized,
+      options,
+    );
+    if (error) throw error;
+  } catch (error) {
+    throw new Error(getErrorMessage(error, '無法寄送重設密碼信，請稍後再試'));
+  }
+}
+
+export function validatePasswordResetInput(input: {
+  newPassword: string;
+  confirmPassword: string;
+}): string | null {
+  if (input.newPassword.length < 6) return '新密碼至少 6 碼';
+  if (input.newPassword !== input.confirmPassword) {
+    return '兩次輸入的新密碼不一致';
+  }
+  return null;
+}
+
+export async function completePasswordReset(
+  supabase: SupabaseClient<Database>,
+  newPassword: string,
+  confirmPassword: string,
+): Promise<void> {
+  const validationError = validatePasswordResetInput({
+    newPassword,
+    confirmPassword,
+  });
+  if (validationError) throw new Error(validationError);
+
+  try {
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) throw error;
+  } catch (error) {
+    throw new Error(getErrorMessage(error, '無法更新密碼，請稍後再試'));
   }
 }
 

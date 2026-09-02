@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getErrorMessage } from '@/lib/utils/getErrorMessage';
+import { logger } from '@/lib/logger';
 import type { Database } from '@/types/database';
 
 export type BindPetRole = 'PRIMARY' | 'MEMBER';
@@ -12,11 +14,16 @@ export async function bindPetToUser(
   userId: string,
   role: BindPetRole = 'PRIMARY',
 ): Promise<void> {
-  const { error } = await supabase.from('pet_user_binding').insert({
-    pet_id: petId,
-    user_id: userId,
-    role,
-  });
+  try {
+    const { error } = await supabase.from('pet_user_binding').insert({
+      pet_id: petId,
+      user_id: userId,
+      role,
+    });
 
-  if (error) throw error;
+    if (error) throw error;
+  } catch (error) {
+    logger.error('bindPetToUser failed', error, { petId, userId, role });
+    throw new Error(getErrorMessage(error, '無法綁定寵物'));
+  }
 }

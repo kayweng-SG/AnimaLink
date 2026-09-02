@@ -12,12 +12,13 @@ type PetListCardProps = {
   onSelect: () => void;
   onLeave?: () => void;
   onClosePet?: () => void;
+  onReopenPet?: () => void;
   onViewRecords?: () => void;
   actionBusy?: boolean;
 };
 
 function breedLabel(pet: PetRow): string {
-  return pet.breed_name_zh?.trim() || '品種未設定';
+  return pet.breedNameZh?.trim() || '品種未設定';
 }
 
 function roleLabel(role?: string): string {
@@ -32,6 +33,7 @@ export default function PetListCard({
   onSelect,
   onLeave,
   onClosePet,
+  onReopenPet,
   onViewRecords,
   actionBusy,
 }: PetListCardProps) {
@@ -100,13 +102,25 @@ export default function PetListCard({
 
       <div className="mt-3 flex flex-wrap gap-2">
         {closed ? (
-          <button
-            type="button"
-            onClick={onViewRecords}
-            className="rounded-xl bg-gray-700 px-3 py-2 text-xs font-bold text-white transition-all active:scale-[0.98]"
-          >
-            查看歷史紀錄
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onViewRecords}
+              className="rounded-xl bg-gray-700 px-3 py-2 text-xs font-bold text-white transition-all active:scale-[0.98]"
+            >
+              查看歷史紀錄
+            </button>
+            {isPrimary && onReopenPet && (
+              <button
+                type="button"
+                onClick={onReopenPet}
+                disabled={actionBusy}
+                className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 transition-all hover:border-orange-300 hover:bg-orange-100 disabled:opacity-50"
+              >
+                {actionBusy ? '處理中…' : '重新開啟'}
+              </button>
+            )}
+          </>
         ) : (
           <>
             {!isActive && (

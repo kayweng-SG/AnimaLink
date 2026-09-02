@@ -1,0 +1,31 @@
+---
+description: 專案技術棧定義與絕對不可違背的開發紅線 (Absolute Rules)
+globs: "*"
+alwaysApply: true
+---
+# Tech Stack & Absolute Rules
+
+## 🛠️ Tech Stack（現況，非 Next.js）
+- **Bundler / App**: Vite 6 + React 18（SPA）
+- **Routing**: React Router 7（`src/pages/`、`src/App.tsx`）
+- **Language**: TypeScript (Strict Mode)
+- **Styling**: Tailwind CSS
+- **Backend & Database**: Supabase (PostgreSQL, Auth, RLS, Realtime, Storage, Edge Functions)
+- **State**: React Context / hooks（禁止導入 Redux）
+- **Env 前綴**: 前端僅 `VITE_*`（`import.meta.env`）；特權金鑰僅 Edge / 伺服器端
+
+> 本專案**尚未**採用 Next.js App Router。禁止假設 `app/`、RSC、Server Actions 存在，除非任務明確要求遷移。
+
+---
+
+## 🚫 Absolute Rules (DO NOT VIOLATE)
+1. **Strict TypeScript**:
+   - 嚴格禁止使用 `any` 或 `@ts-ignore`。若型別不確定，必須定義明確 `interface`/`type` 或使用 `unknown`。
+2. **SPA Boundary**:
+   - 頁面與互動元件位於 `src/pages/`、`src/components/`。
+   - 禁止引入舊版 Next.js Page Router API（`getStaticProps` 等）。
+3. **Code Scope & Boundaries Limitation**:
+   - **僅修改與當前 Task 直接相關的檔案**。禁止自主重構無關檔案或執行大規模排版微調。
+   - 若新增或修改 RPC / Edge / 資料表欄位，必須同步更新 `src/types/database.ts`。
+4. **No Direct SQL Concatenation**:
+   - 資料庫操作強制使用 Supabase JS SDK 鏈式語法（`.eq()`, `.select()`, `.insert()`）或 RPC，嚴禁字串拼接 SQL。

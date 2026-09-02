@@ -8,6 +8,7 @@ import AssessmentHistoryPage from '@/pages/AssessmentHistoryPage';
 import ChatPage from '@/pages/ChatPage';
 import HealthReportPage from '@/pages/HealthReportPage';
 import DashboardPage from '@/pages/DashboardPage';
+import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import LoginPage from '@/pages/LoginPage';
 import InviteCaregiverPage from '@/pages/InviteCaregiverPage';
 import ClosedPetRecordsPage from '@/pages/ClosedPetRecordsPage';
@@ -31,6 +32,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/invite/:token" element={<InviteCaregiverPage />} />
         <Route path="/preview/pets/browser" element={<PetsPreviewBrowserPage />} />
 

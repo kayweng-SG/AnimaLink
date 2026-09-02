@@ -103,7 +103,9 @@ export default function UserProfileCard({ user }: UserProfileCardProps) {
       addressCountry: form.addressCountry,
       addressRegion: form.addressRegion,
     };
-    const profileValidationError = validateUserProfileInput(payload);
+    const profileValidationError = validateUserProfileInput(payload, {
+      requireComplete: true,
+    });
     if (profileValidationError) {
       setSaveError(profileValidationError);
       setIsSaving(false);
@@ -294,10 +296,11 @@ export default function UserProfileCard({ user }: UserProfileCardProps) {
 
           <div>
             <label className="mb-1 block text-xs font-bold text-gray-500">
-              暱稱（選填）
+              暱稱 <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
+              required
               maxLength={30}
               value={form.nickname}
               onChange={(e) => setForm({ ...form, nickname: e.target.value })}
@@ -320,6 +323,7 @@ export default function UserProfileCard({ user }: UserProfileCardProps) {
               )
             }
             disabled={isSaving}
+            required
           />
 
           <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3">

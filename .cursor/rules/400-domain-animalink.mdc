@@ -1,0 +1,23 @@
+---
+description: AnimaLink 領域模型（C-BARQ / MCPQ-R / PET-MBTI）、衝突覆寫與動態預警
+globs: "src/lib/**/*,src/data/**/*,supabase/functions/**/*"
+alwaysApply: false
+---
+# AnimaLink Domain Logic & Data Governance
+
+## 📊 數據衝突與覆寫機制 (Data Override Hierarchy)
+- **飼主最高權限：** 手動輸入與 IoT 衝突時，可標註 `human_verified`。
+- **禁止靜默覆蓋：** 記錄 `original_value`, `override_value`, `override_reason`, `overridden_at`, `overridden_by`。
+- **AI 訓練隔離：** 預警／訓練僅採用 `human_verified` 或無衝突單一來源值。
+
+---
+
+## ⚡ 自適應動態預警 (Dynamic Baseline Thresholds)
+- 閾值依「年齡帶 + 品種 + 歷史 Baseline」動態計算。
+- 純 TypeScript 實作，禁止 LLM 算術。
+- 推播須含緊急處置策略與就醫指引。
+
+---
+
+## 🧪 測試基準資料
+- Mock／單元測試預設寵物名 `"Mega"`。

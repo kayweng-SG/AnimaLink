@@ -30,16 +30,16 @@ export type PetProfileRow = {
   delete_date?: string | null;
 };
 
-/** 應用層寵物模型（帳號與寵物為多對多，透過 pet_user_binding） */
+/** 應用層寵物模型（camelCase；帳號與寵物為多對多，透過 pet_user_binding） */
 export type PetRow = {
   id: string;
   name: string;
-  breed_name_zh?: string | null;
-  birth_date?: string | null;
+  breedNameZh?: string | null;
+  birthDate?: string | null;
   /** Storage path in pet-avatars bucket */
   avatarUrl?: string | null;
   /** 建立此寵物檔案的主帳號（非唯一綁定關係） */
-  primary_user_id?: string | null;
+  primaryUserId?: string | null;
   /** 目前帳號在此寵物上的綁定角色 */
   bindingRole?: 'PRIMARY' | 'MEMBER' | string;
   /** 目前帳號對此寵物的主人稱謂，例如「媽媽」→ 顯示「{寵物名}的媽媽」 */
@@ -747,6 +747,10 @@ export type Database = {
       };
       close_pet_profile: {
         Args: { p_pet_id: string; p_reason: string; p_note?: string | null };
+        Returns: Record<string, unknown>;
+      };
+      reopen_pet_profile: {
+        Args: { p_pet_id: string };
         Returns: Record<string, unknown>;
       };
       create_pet_caregiver_invite: {
