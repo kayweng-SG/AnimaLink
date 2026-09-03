@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isEmailNotConfirmedError,
+  isExistingAccountSignup,
   mapAuthErrorMessage,
 } from '@/lib/auth/mapAuthErrorMessage';
 
@@ -27,5 +28,12 @@ describe('mapAuthErrorMessage', () => {
     expect(
       isEmailNotConfirmedError({ message: 'Email not confirmed' }),
     ).toBe(true);
+  });
+
+  it('treats empty identities as an already-registered signup', () => {
+    expect(isExistingAccountSignup({ identities: [] })).toBe(true);
+    expect(isExistingAccountSignup({ identities: [{ id: 'email' }] })).toBe(
+      false,
+    );
   });
 });

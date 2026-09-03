@@ -15,6 +15,7 @@ import {
 } from '@/lib/auth/captcha';
 import { maskInviterEmail } from '@/lib/pets/maskInviterEmail';
 import { getSupabaseClientOrThrow } from '@/lib/supabaseClient';
+import { isExistingAccountSignup } from '@/lib/auth/mapAuthErrorMessage';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 
 type InviteCaregiverAuthPanelProps = {
@@ -76,6 +77,9 @@ export default function InviteCaregiverAuthPanel({
       });
       if (signUpError) throw signUpError;
       if (!data.user) throw new Error('註冊失敗，請稍後再試');
+      if (isExistingAccountSignup(data.user)) {
+        throw new Error('此 Email 已註冊，請直接登入或使用「忘記密碼？」');
+      }
       recordAuthAttempt('signup', email);
 
       await ensureUserProfile(data.user.id, email);

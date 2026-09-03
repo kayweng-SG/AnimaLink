@@ -14,6 +14,7 @@ import {
 } from '@/lib/auth/captcha';
 import {
   isEmailNotConfirmedError,
+  isExistingAccountSignup,
   mapAuthErrorMessage,
 } from '@/lib/auth/mapAuthErrorMessage';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
@@ -179,6 +180,9 @@ export default function AuthPanel({
         );
         if (signUpError) throw new Error(mapAuthErrorMessage(signUpError));
         if (!authData.user) throw new Error('註冊失敗，請稍後再試');
+        if (isExistingAccountSignup(authData.user)) {
+          throw new Error('此 Email 已註冊，請直接登入或使用「忘記密碼？」');
+        }
         recordAuthAttempt('signup', email);
 
         const userId = authData.user.id;

@@ -71,6 +71,13 @@ export function mapAuthErrorMessage(error: unknown): string {
   return message || '登入失敗，請稍後再試';
 }
 
+/** Supabase 對已註冊信箱會回假 user（identities 為空）且不開 session，避免信箱枚舉。 */
+export function isExistingAccountSignup(user: {
+  identities?: Array<unknown> | null;
+} | null): boolean {
+  return Boolean(user && (user.identities?.length ?? 0) === 0);
+}
+
 export function isEmailNotConfirmedError(error: unknown): boolean {
   const { message = '', code = '' } = extractAuthError(error);
   const normalized = message.toLowerCase();
