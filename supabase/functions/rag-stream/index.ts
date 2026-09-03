@@ -19,6 +19,12 @@ import {
   computeStreakFromObservationTimes,
   computeTodayScoresFromObservations,
 } from '../../../shared/ragPetContextEdge.ts';
+import { buildRetrievalQuery } from '../../../shared/rag/expandComplaint.ts';
+import { retrievalModuleFor } from '../../../shared/rag/retrievalModule.ts';
+import {
+  rerankByCitationFeedback,
+  type ChunkFeedbackStat,
+} from '../../../shared/rag/citationFeedbackRank.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,7 +37,9 @@ type RagStreamRequest = {
   petId?: string;
 };
 
-function sseEvent(payload: Record<string, string | number>): string {
+function sseEvent(
+  payload: Record<string, string | number | RagCitationPayload[]>,
+): string {
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
 
@@ -66,23 +74,6 @@ function computeLifeStage(birthDate: string | null | undefined): string {
   if (ageYears < 1) return 'PUPPY';
   if (ageYears >= 7) return 'SENIOR';
   return 'ADULT';
-}
-
-const TOPIC_KEYWORDS: Record<string, string[]> = {
-  activity_drop: ['活動', '散步', '運動', 'activity', 'walk', '疲倦', '沒精神'],
-  emotion_drop: ['情緒', '焦慮', '壓力', 'mood', 'anxiety', '害怕', '緊張'],
-  separation: ['分離', '獨處', 'alone', 'separation'],
-};
-
-function inferTopics(query: string): string[] {
-  const normalized = query.toLowerCase();
-  const topics: string[] = [];
-  for (const [topic, keywords] of Object.entries(TOPIC_KEYWORDS)) {
-    if (keywords.some((kw) => normalized.includes(kw.toLowerCase()))) {
-      topics.push(topic);
-    }
-  }
-  return topics;
 }
 
 async function assertPetBinding(
@@ -203,26 +194,115 @@ async function assembleServerPetContext(
   };
 }
 
+async function embedQuery(
+  apiKey: string,
+  text: string,
+): Promise<number[] | null> {
+  try {
+    const resp = await fetch('https://api.openai.com/v1/embeddings', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'text-embedding-3-small',
+        input: text,
+        dimensions: 384,
+        encoding_format: 'float',
+      }),
+    });
+    if (!resp.ok) return null;
+    const payload = (await resp.json()) as {
+      data?: Array<{ embedding?: number[] }>;
+    };
+    const vec = payload.data?.[0]?.embedding;
+    if (!vec || vec.length !== 384) return null;
+    return vec;
+  } catch {
+    return null;
+  }
+}
+
+type KnowledgeChunkMatchRow = {
+  id?: string;
+  content?: string | null;
+  metadata?: Record<string, unknown> | null;
+  module?: string | null;
+  source?: string | null;
+  similarity?: number | null;
+};
+
 async function retrieveServerCitations(
   supabase: ReturnType<typeof createClient>,
   query: string,
+  apiKey: string,
+  userId: string,
 ): Promise<RagCitationPayload[]> {
-  const topics = inferTopics(query);
-  if (topics.length === 0) return [];
+  try {
+    const module = retrievalModuleFor(query);
+    const embedInput = buildRetrievalQuery(query);
+    const embedding = await embedQuery(apiKey, embedInput);
+    if (!embedding) return [];
 
-  const { data } = await supabase
-    .from('knowledge_document')
-    .select('title, body, source, locale')
-    .in('topic', topics)
-    .eq('locale', 'zh-TW')
-    .limit(2);
+    const { data, error } = await supabase.rpc('match_knowledge_chunks', {
+      query_embedding: `[${embedding.join(',')}]`,
+      match_count: 12,
+      filter_module: module,
+    });
+    if (error || !data) return [];
 
-  return (data ?? []).map((doc) => ({
-    source: doc.source ?? 'knowledge_document',
-    title: doc.title ?? '專業語料',
-    excerpt: (doc.body ?? '').slice(0, 180),
-    locale: doc.locale ?? 'zh-TW',
-  }));
+    const candidates = (data as KnowledgeChunkMatchRow[]).map((row) => {
+      const meta = row.metadata ?? {};
+      const titleRaw = meta.article_title;
+      const title =
+        typeof titleRaw === 'string' && titleRaw.trim()
+          ? titleRaw.trim()
+          : (row.source ?? '專業語料');
+      return {
+        chunkId: row.id,
+        similarity: row.similarity ?? 0,
+        citation: {
+          source: row.source ?? `module_${row.module ?? module}`,
+          title,
+          excerpt: (row.content ?? '').slice(0, 400),
+          locale: 'zh-TW',
+          chunkId: row.id,
+        } satisfies RagCitationPayload,
+      };
+    });
+
+    let stats: ChunkFeedbackStat[] = [];
+    try {
+      const { data: statRows } = await supabase.rpc(
+        'get_rag_chunk_feedback_stats',
+        { p_user_id: userId },
+      );
+      stats = ((statRows ?? []) as Array<{
+        chunk_id?: string;
+        user_up?: number;
+        user_down?: number;
+        global_up?: number;
+        global_down?: number;
+      }>)
+        .filter((row) => typeof row.chunk_id === 'string' && row.chunk_id)
+        .map((row) => ({
+          chunkId: row.chunk_id as string,
+          userUp: Number(row.user_up ?? 0),
+          userDown: Number(row.user_down ?? 0),
+          globalUp: Number(row.global_up ?? 0),
+          globalDown: Number(row.global_down ?? 0),
+        }));
+    } catch {
+      stats = [];
+    }
+
+    return rerankByCitationFeedback(candidates, stats, 5).map(
+      (row) => row.citation,
+    );
+  } catch {
+    return [];
+  }
 }
 
 serve(async (req) => {
@@ -305,7 +385,7 @@ serve(async (req) => {
 
   const [serverContext, serverCitations] = await Promise.all([
     assembleServerPetContext(supabase, petId),
-    retrieveServerCitations(supabase, userMessage),
+    retrieveServerCitations(supabase, userMessage, apiKey, user.id),
   ]);
 
   const promptCacheKey = buildRagPromptCacheKey(petId, user.id);
@@ -421,6 +501,7 @@ serve(async (req) => {
               cached_tokens: cachedTokens,
               prompt_tokens: promptTokens,
               completion_tokens: completionTokens,
+              citations: serverCitations,
             }),
           ),
         );

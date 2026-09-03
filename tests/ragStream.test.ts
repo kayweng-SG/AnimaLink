@@ -83,4 +83,15 @@ describe('parseRagSseBuffer cache usage', () => {
       completionTokens: 180,
     });
   });
+
+  it('parses done citations with chunkId', () => {
+    const { events } = parseRagSseBuffer(
+      'data: {"type":"done","citations":[{"source":"Merck","title":"Otitis","excerpt":"ear","locale":"zh-TW","chunkId":"otitis-1"}]}\n\n',
+    );
+
+    expect(events[0]).toMatchObject({
+      type: 'done',
+      citations: [{ title: 'Otitis', chunkId: 'otitis-1' }],
+    });
+  });
 });

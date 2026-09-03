@@ -15,6 +15,7 @@ export type RagStreamCompletionMeta = {
   cachedTokens: number | null;
   promptTokens: number | null;
   completionTokens: number | null;
+  citations?: RagCitation[];
 };
 
 export type RagStreamResult = {
@@ -138,6 +139,7 @@ async function* streamRemoteRagReply(
           cachedTokens: event.cachedTokens ?? null,
           promptTokens: event.promptTokens ?? null,
           completionTokens: event.completionTokens ?? null,
+          citations: event.citations,
         };
         return;
       }
@@ -153,6 +155,7 @@ async function* streamRemoteRagReply(
         cachedTokens: event.cachedTokens ?? null,
         promptTokens: event.promptTokens ?? null,
         completionTokens: event.completionTokens ?? null,
+        citations: event.citations,
       };
       return;
     }
@@ -181,11 +184,16 @@ async function* streamLocalRagReply(
 function buildReplyFromContent(
   input: RagStreamInput,
   content: string,
+  remoteCitations?: RagCitation[],
 ): RagReply {
+  const corpusCitations =
+    remoteCitations && remoteCitations.length > 0
+      ? remoteCitations
+      : input.citations;
   const baseReply = generateRagReply(
     input.userMessage,
     input.context,
-    input.citations,
+    corpusCitations,
   );
 
   return {
@@ -241,7 +249,7 @@ export async function streamRagReplyToCompletion(
 
       if (content.trim().length > 0) {
         return {
-          reply: buildReplyFromContent(input, content),
+          reply: buildReplyFromContent(input, content, cacheMeta?.citations),
           streamSource: 'remote',
           cacheMeta,
         };

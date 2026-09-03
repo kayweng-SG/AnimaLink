@@ -5,13 +5,16 @@ import { generateRagReply } from '@/lib/rag/generateRagReply';
 import { retrieveKnowledgeCitations } from '@/lib/rag/retrieveKnowledgeCitations';
 import { streamRagReplyToCompletion } from '@/lib/rag/streamRagReply';
 import {
+  evaluateChatTriage,
   formatRedInterceptContent,
-  isTriageConfigured,
-  triageQuery,
-} from '@/lib/triage/triageQuery';
+} from '@/lib/triage/localRedLight';
+import { formatTriagePrefix } from '@/lib/triage/triageBanner';
+import type { TriageStatus } from '@shared/redLight/types';
 import type { RagMessageRow } from '@/types/database';
+import { logger } from '@/lib/logger';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
 import { withTimeout } from '@/lib/utils/withTimeout';
+import { extractCitationChunkIds } from '@shared/rag/citationFeedbackRank';
 import type { Database, PetRow } from '@/types/database';
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -71,6 +74,7 @@ export async function sendRagMessage(
   userMsg: RagMessageRow;
   assistantMsg: RagMessageRow;
   streamSource: 'remote' | 'local';
+  triageStatus?: TriageStatus;
   cacheMeta?: {
     cachedTokens: number | null;
     promptTokens: number | null;
@@ -104,48 +108,54 @@ export async function sendRagMessage(
     if (userError) throw userError;
     if (!userMsg) throw new Error('訊息送出失敗');
 
-    // Lab Red-Light: RED + intercepted → short-circuit (skip rag-stream).
-    if (isTriageConfigured()) {
-      try {
-        const triage = await withTimeout(
-          triageQuery({
-            question: trimmed,
-            species: 'unknown',
-            client_request_id: userMsg.id,
-          }),
-          REQUEST_TIMEOUT_MS,
-          '急症分流逾時',
-        );
-        const status = (triage.red_light_status ?? '').toUpperCase();
-        if (triage.intercepted && status === 'RED') {
-          const content = formatRedInterceptContent(triage);
-          onStreamChunk?.(content);
-          const { data: assistantMsg, error: assistantError } = await withTimeout(
-            supabase
-              .from('rag_message')
-              .insert({
-                conversation_id: conversationId,
-                role: 'assistant',
-                content,
-                citations: [],
-                locale: 'zh-TW',
-              })
-              .select('*')
-              .single(),
-            REQUEST_TIMEOUT_MS,
-            '生成回覆逾時',
-          );
-          if (assistantError) throw assistantError;
-          if (!assistantMsg) throw new Error('回覆生成失敗');
-          return {
-            userMsg,
-            assistantMsg,
-            streamSource: 'local',
-          };
-        }
-      } catch {
-        // Triage optional: failures fall through to normal RAG.
+    // Red-Light: RED 攔截；YELLOW / GREEN 上屏後仍走 RAG。
+    let interceptContent: string | null = null;
+    let triagePrefix = '';
+    let triageStatus: TriageStatus | undefined;
+    try {
+      const triage = await evaluateChatTriage(trimmed);
+      triageStatus = triage.status;
+      if (triage.intercept && triage.status === 'RED') {
+        interceptContent = formatRedInterceptContent(triage);
+      } else {
+        triagePrefix = formatTriagePrefix(triage);
       }
+    } catch (error) {
+      // 分流失敗不該擋住諮詢，退回一般 RAG。
+      logger.error('本地急症分流失敗，改走一般 RAG', error, {
+        messageId: userMsg.id,
+      });
+    }
+
+    if (interceptContent) {
+      onStreamChunk?.(interceptContent);
+      const { data: assistantMsg, error: assistantError } = await withTimeout(
+        supabase
+          .from('rag_message')
+          .insert({
+            conversation_id: conversationId,
+            role: 'assistant',
+            content: interceptContent,
+            citations: [],
+            locale: 'zh-TW',
+          })
+          .select('*')
+          .single(),
+        REQUEST_TIMEOUT_MS,
+        '生成回覆逾時',
+      );
+      if (assistantError) throw assistantError;
+      if (!assistantMsg) throw new Error('回覆生成失敗');
+      return {
+        userMsg,
+        assistantMsg,
+        streamSource: 'local',
+        triageStatus,
+      };
+    }
+
+    if (triagePrefix) {
+      onStreamChunk?.(triagePrefix);
     }
 
     const [context, citations, sessionResult] = await Promise.all([
@@ -163,7 +173,7 @@ export async function sendRagMessage(
             petId: pet.id,
             userId: sessionResult.data.session?.user?.id ?? null,
           },
-          onStreamChunk,
+          (partial) => onStreamChunk(triagePrefix + partial),
           { accessToken: sessionResult.data.session?.access_token ?? null },
         )
       : null;
@@ -178,7 +188,7 @@ export async function sendRagMessage(
         .insert({
           conversation_id: conversationId,
           role: 'assistant',
-          content: reply.content,
+          content: triagePrefix + reply.content,
           citations: reply.citations,
           locale: reply.locale,
         })
@@ -195,6 +205,7 @@ export async function sendRagMessage(
       userMsg,
       assistantMsg,
       streamSource: streamResult?.streamSource ?? 'local',
+      triageStatus,
       cacheMeta: streamResult?.cacheMeta,
     };
   } catch (error) {
@@ -213,6 +224,23 @@ export async function submitRagFeedback(
 ): Promise<void> {
   const { messageId, userId, rating, correctionNote } = params;
 
+  let citationChunkIds: string[] = [];
+  try {
+    const { data: messageRow, error: messageError } = await withTimeout(
+      supabase
+        .from('rag_message')
+        .select('citations')
+        .eq('id', messageId)
+        .maybeSingle(),
+      REQUEST_TIMEOUT_MS,
+      '讀取引用來源逾時',
+    );
+    if (messageError) throw messageError;
+    citationChunkIds = extractCitationChunkIds(messageRow?.citations ?? []);
+  } catch (error) {
+    logger.error('無法讀取回饋對應的語料切塊', error, { messageId });
+  }
+
   const { error } = await withTimeout(
     supabase.from('rag_feedback').upsert(
       {
@@ -220,6 +248,7 @@ export async function submitRagFeedback(
         user_id: userId,
         rating,
         correction_note: correctionNote ?? null,
+        citation_chunk_ids: citationChunkIds,
       },
       { onConflict: 'message_id,user_id' },
     ),

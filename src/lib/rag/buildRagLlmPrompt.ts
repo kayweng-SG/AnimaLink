@@ -27,6 +27,7 @@ function toCitationPayload(citations: RagCitation[]) {
     title: cite.title,
     excerpt: cite.excerpt,
     locale: cite.locale,
+    chunkId: cite.chunkId,
   }));
 }
 

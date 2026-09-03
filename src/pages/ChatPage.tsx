@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import RagFeedbackModal from '@/components/rag/RagFeedbackModal';
+import TriageBanner from '@/components/rag/TriageBanner';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import { useActivePet } from '@/context/ActivePetContext';
 import { useAuth } from '@/hooks/useAuth';
@@ -20,14 +21,74 @@ import {
   isRagRemoteStreamConfigured,
 } from '@/lib/rag/streamRagReply';
 import { VET_DISCLAIMER_ZH } from '@/lib/rag/ragTypes';
+import { parseTriageMessage } from '@/lib/triage/triageBanner';
 import { RAG_MAX_USER_MESSAGE_CHARS } from '@shared/ragLimits';
 import { getErrorMessage } from '@/lib/utils/getErrorMessage';
-import type { RagMessageRow } from '@/types/database';
+import type { RagCitationJson, RagMessageRow } from '@/types/database';
 
 type FeedbackState = Record<
   string,
   { rating: 'up' | 'down'; correctionNote?: string | null }
 >;
+
+function CitationSources({
+  citations,
+  onExpand,
+  onOpen,
+}: {
+  citations: RagCitationJson[];
+  onExpand: () => void;
+  onOpen: (cite: RagCitationJson, index: number) => void;
+}) {
+  return (
+    <details
+      className="mt-2 text-[10px] text-gray-500"
+      onToggle={(event) => {
+        if (event.currentTarget.open) onExpand();
+      }}
+    >
+      <summary className="cursor-pointer font-bold">
+        引用來源 ({citations.length})
+      </summary>
+      <ul className="mt-1 space-y-1">
+        {citations.map((cite, index) => (
+          <li key={cite.chunkId ?? `${cite.title}-${index}`}>
+            <button
+              type="button"
+              className="text-left hover:text-orange-600"
+              onClick={() => onOpen(cite, index)}
+            >
+              [{cite.source}] {cite.title}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function AssistantMessageBody({ content }: { content: string }) {
+  const triage = parseTriageMessage(content);
+  const visible = triage
+    ? triage.body || (triage.tone === 'red' ? triage.detail : '')
+    : content;
+
+  return (
+    <>
+      {triage ? (
+        <div className={visible ? 'mb-2' : undefined}>
+          <TriageBanner
+            tone={triage.tone}
+            badge={triage.badge}
+            title={triage.title}
+            detail={triage.tone === 'red' ? undefined : triage.detail}
+          />
+        </div>
+      ) : null}
+      {visible ? <p className="whitespace-pre-wrap">{visible}</p> : null}
+    </>
+  );
+}
 
 export default function ChatPage() {
   const { user, supabase } = useAuth();
@@ -125,6 +186,14 @@ export default function ChatPage() {
   }, [initConversation]);
 
   useEffect(() => {
+    if (!conversationReady || !activePet || !conversationId) return;
+    trackEvent(AnalyticsEvents.RAG_CHAT_VIEWED, {
+      pet_id: activePet.id,
+      conversation_id: conversationId,
+    });
+  }, [conversationReady, activePet, conversationId]);
+
+  useEffect(() => {
     if (!supabase || !activePet || !alertId || !conversationReady) return;
 
     void (async () => {
@@ -189,7 +258,15 @@ export default function ChatPage() {
         citation_count: lastAssistant?.citations?.length ?? 0,
         streamed: true,
         stream_source: result.streamSource,
+        triage_status: result.triageStatus ?? null,
       });
+      if (result.triageStatus) {
+        trackEvent(AnalyticsEvents.RAG_TRIAGE_EVALUATED, {
+          pet_id: activePet.id,
+          triage_status: result.triageStatus,
+          intercepted: result.triageStatus === 'RED',
+        });
+      }
       trackEvent(AnalyticsEvents.RAG_STREAM_COMPLETED, {
         pet_id: activePet.id,
         stream_source: result.streamSource,
@@ -228,9 +305,12 @@ export default function ChatPage() {
       },
     }));
 
+    const cited = messages.find((row) => row.id === messageId);
     trackEvent(AnalyticsEvents.RAG_FEEDBACK_SUBMITTED, {
+      pet_id: activePet?.id ?? null,
       rating,
       has_correction_note: Boolean(correctionNote?.trim()),
+      citation_count: cited?.citations?.length ?? 0,
     });
   };
 
@@ -346,21 +426,32 @@ export default function ChatPage() {
                       : 'border border-gray-100 bg-white text-gray-800 shadow-sm'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                  {isUser ? (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <AssistantMessageBody content={msg.content} />
+                  )}
 
                   {!isUser && msg.citations && msg.citations.length > 0 && (
-                    <details className="mt-2 text-[10px] text-gray-500">
-                      <summary className="cursor-pointer font-bold">
-                        引用來源 ({msg.citations.length})
-                      </summary>
-                      <ul className="mt-1 space-y-1">
-                        {msg.citations.map((cite, i) => (
-                          <li key={i}>
-                            [{cite.source}] {cite.title}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
+                    <CitationSources
+                      citations={msg.citations}
+                      onExpand={() =>
+                        trackEvent(AnalyticsEvents.RAG_CITATIONS_EXPANDED, {
+                          pet_id: activePet.id,
+                          message_id: msg.id,
+                          citation_count: msg.citations.length,
+                        })
+                      }
+                      onOpen={(cite, index) =>
+                        trackEvent(AnalyticsEvents.RAG_CITATION_OPENED, {
+                          pet_id: activePet.id,
+                          message_id: msg.id,
+                          citation_index: index,
+                          chunk_id: cite.chunkId ?? null,
+                          source: cite.source,
+                        })
+                      }
+                    />
                   )}
 
                   {!isUser && (
@@ -405,7 +496,7 @@ export default function ChatPage() {
           {streamingContent != null && (
             <li className="flex justify-start">
               <div className="max-w-[85%] rounded-2xl border border-orange-100 bg-white px-3 py-2.5 text-sm leading-relaxed text-gray-800 shadow-sm">
-                <p className="whitespace-pre-wrap">{streamingContent}</p>
+                <AssistantMessageBody content={streamingContent} />
                 <p className="mt-1 text-[10px] text-orange-500">撰寫中…</p>
               </div>
             </li>

@@ -1,8 +1,9 @@
 export type RagCitation = {
-  source: 'first_party' | 'knowledge_document' | 'external_corpus';
+  source: string;
   title: string;
   excerpt: string;
   locale: string;
+  chunkId?: string;
 };
 
 export type PetRagContext = {

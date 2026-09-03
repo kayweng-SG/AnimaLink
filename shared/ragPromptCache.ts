@@ -196,6 +196,7 @@ export type RagCitationPayload = {
   title?: string;
   excerpt?: string;
   locale?: string;
+  chunkId?: string;
 };
 
 const LIFE_STAGE_ZH: Record<string, string> = {

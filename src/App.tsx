@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AnalyticsBinder from '@/components/analytics/AnalyticsBinder';
 import AuthGuard from '@/components/auth/AuthGuard';
 import AppShell from '@/layouts/AppShell';
 import AlertsPage from '@/pages/AlertsPage';
@@ -30,6 +31,7 @@ import WalkTrackerPage from '@/pages/track/WalkTrackerPage';
 export default function App() {
   return (
     <BrowserRouter>
+      <AnalyticsBinder />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />

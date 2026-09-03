@@ -507,6 +507,7 @@ export type RagCitationJson = {
   title: string;
   excerpt: string;
   locale: string;
+  chunkId?: string;
 };
 
 export type RagMessageInsert = {
@@ -523,6 +524,7 @@ export type RagFeedbackRow = {
   user_id: string;
   rating: 'up' | 'down';
   correction_note?: string | null;
+  citation_chunk_ids?: string[];
   create_date?: string;
 };
 
@@ -531,6 +533,31 @@ export type RagFeedbackInsert = {
   user_id: string;
   rating: 'up' | 'down';
   correction_note?: string | null;
+  citation_chunk_ids?: string[];
+};
+
+export type AnalyticsEventRow = {
+  id: string;
+  user_id: string;
+  pet_id?: string | null;
+  event_name: string;
+  payload: Record<string, string | number | boolean | null>;
+  create_date?: string;
+};
+
+export type AnalyticsEventInsert = {
+  user_id: string;
+  pet_id?: string | null;
+  event_name: string;
+  payload?: Record<string, string | number | boolean | null>;
+};
+
+export type RagChunkFeedbackStatRow = {
+  chunk_id: string;
+  user_up: number;
+  user_down: number;
+  global_up: number;
+  global_down: number;
 };
 
 export type DailyBehaviorRecordRow = {
@@ -739,6 +766,12 @@ export type Database = {
         Update: Partial<RagFeedbackInsert>;
         Relationships: [];
       };
+      analytics_event: {
+        Row: AnalyticsEventRow;
+        Insert: AnalyticsEventInsert;
+        Update: Partial<AnalyticsEventInsert>;
+        Relationships: [];
+      };
       daily_behavior_record: {
         Row: DailyBehaviorRecordRow;
         Insert: DailyBehaviorRecordInsert;
@@ -759,6 +792,10 @@ export type Database = {
           filter_module?: KnowledgeChunkModule | null;
         };
         Returns: KnowledgeChunkMatch[];
+      };
+      get_rag_chunk_feedback_stats: {
+        Args: { p_user_id: string };
+        Returns: RagChunkFeedbackStatRow[];
       };
       list_pet_caregivers: {
         Args: { p_pet_id: string };

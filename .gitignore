@@ -6,3 +6,4 @@ dist
 Key.txt
 .DS_Store
 .vscode/settings.json
+supabase/.temp/
